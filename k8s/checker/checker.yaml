@@ -1,0 +1,84 @@
+# The website and its API.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: checker
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: checker
+  strategy:
+    rollingUpdate:
+      maxUnavailable: 0 # a bad new version never replaces a working pod
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app: checker
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: checker
+          image: ghcr.io/ardisujaya/checker
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: PROMETHEUS_URL
+              value: http://prometheus.monitoring.svc.cluster.local:9090
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          lifecycle:
+            preStop: # let the proxy stop sending requests before we shut down
+              sleep:
+                seconds: 5
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              memory: 192Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: checker
+spec:
+  selector:
+    app: checker
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+# Gives Prometheus the address of every pod, not one shared address.
+apiVersion: v1
+kind: Service
+metadata:
+  name: checker-pods
+spec:
+  clusterIP: None
+  selector:
+    app: checker
+  ports:
+    - name: http
+      port: 8080

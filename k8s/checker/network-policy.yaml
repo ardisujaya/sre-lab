@@ -1,0 +1,41 @@
+# A second lock against misuse. The code already refuses private addresses.
+# If that ever fails, the network still stops the checker from reaching them.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: checker-egress
+spec:
+  podSelector:
+    matchLabels:
+      app: checker
+  policyTypes: ["Egress"]
+  egress:
+    - to: # DNS inside the cluster
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    - to: # uptime history for the page
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app: prometheus
+      ports:
+        - {protocol: TCP, port: 9090}
+    - to: # websites on the public internet
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 100.64.0.0/10
+              - 127.0.0.0/8
+              - 169.254.0.0/16
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+      ports:
+        - {protocol: TCP, port: 80}
+        - {protocol: TCP, port: 443}

@@ -1,0 +1,14 @@
+# Alerts are grouped and shown here, but not sent anywhere yet.
+# To send them, add a receiver such as Telegram or email, with its token in a
+# Kubernetes Secret. Never put the token in this file.
+route:
+  receiver: nowhere
+  group_by: [alertname]
+  group_wait: 30s
+  repeat_interval: 4h
+receivers:
+  - name: nowhere
+inhibit_rules:
+  # If nothing is running, one alert is enough.
+  - source_matchers: [alertname = CheckerDown]
+    target_matchers: [alertname =~ "ErrorBudget.*"]

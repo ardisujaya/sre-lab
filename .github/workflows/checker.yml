@@ -26,8 +26,23 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv run --locked pytest
 
+  config:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build the Kubernetes files
+        run: |
+          kubectl kustomize k8s/checker > /dev/null
+          kubectl kustomize k8s/monitoring > /dev/null
+      - name: Check the Prometheus settings and test the alerts
+        run: |
+          promtool() { docker run --rm -v "$PWD/k8s/monitoring:/work:ro" -w /work --entrypoint promtool prom/prometheus:v3.17.0 "$@"; }
+          promtool check config prometheus.yml
+          promtool test rules rules_test.yml
+
   image:
-    needs: test
+    needs: [test, config]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -35,8 +50,16 @@ jobs:
       packages: write
     env:
       IMAGE: ghcr.io/${{ github.repository_owner }}/checker
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the whole history, to find the last change to checker/
+      # The tag is the last commit that changed the code. Any running image can
+      # be traced to its code, and a change to the docs is not a new version.
+      - id: version
+        run: echo "tag=$(git log -1 --format=%H -- checker)" >> "$GITHUB_OUTPUT"
       # QEMU lets this x86 machine build the ARM image too.
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -62,12 +85,35 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Pull requests build both images but publish nothing. The tag is the
-      # commit, so a running image can always be traced back to its code.
+      # Pull requests build both images but publish nothing.
       - name: Build for ARM and x86, publish from main
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: checker
           platforms: linux/amd64,linux/arm64
           push: ${{ github.ref == 'refs/heads/main' }}
-          tags: ${{ env.IMAGE }}:${{ github.sha }}
+          tags: ${{ env.IMAGE }}:${{ steps.version.outputs.tag }}
+
+  # Write the new version into the Kubernetes files. Argo CD sees the commit and
+  # updates the cluster. Off until the cluster can download the image: turn it
+  # on with the repository variable AUTO_DEPLOY=true (see docs/go-live.md).
+  deploy:
+    needs: image
+    if: github.ref == 'refs/heads/main' && vars.AUTO_DEPLOY == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.image.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+      - run: |
+          sed -i "s/newTag: .*/newTag: $TAG/" k8s/checker/kustomization.yaml
+          if git diff --quiet; then echo "Already on $TAG"; exit 0; fi
+          git config user.name ardisujaya
+          git config user.email 56907435+ardisujaya@users.noreply.github.com
+          git commit -am "Deploy checker ${TAG::7}"
+          git push

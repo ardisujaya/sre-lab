@@ -1,0 +1,60 @@
+# Run with: promtool test rules k8s/monitoring/rules_test.yml
+rule_files: [rules.yml]
+evaluation_interval: 1m
+
+tests:
+  - name: a full outage pages within minutes
+    interval: 1m
+    input_series:
+      # One hour of good answers, then only failures.
+      - {series: 'monitor_requests_total{result="good"}', values: '0+8x60 480x60'}
+      - {series: 'monitor_requests_total{result="failed"}', values: '0x60 8+8x60'}
+      - {series: 'up{job="checker"}', values: '1x120'}
+      - {series: 'up{job="monitor"}', values: '1x120'}
+    alert_rule_test:
+      - {eval_time: 60m, alertname: ErrorBudgetBurningFast, exp_alerts: []}
+      - eval_time: 66m
+        alertname: ErrorBudgetBurningFast
+        exp_alerts:
+          - exp_labels: {severity: page}
+            exp_annotations:
+              summary: The checker is failing or slow for 10.02% of checks
+              runbook_url: https://github.com/ardisujaya/sre-lab/blob/main/docs/runbooks/error-budget.md
+
+  - name: one bad check in an hour does not page
+    interval: 1m
+    input_series:
+      - {series: 'monitor_requests_total{result="good"}', values: '0+8x120'}
+      - {series: 'monitor_requests_total{result="slow"}', values: '0x90 1x30'}
+    alert_rule_test:
+      - {eval_time: 91m, alertname: ErrorBudgetBurningFast, exp_alerts: []}
+
+  - name: no running copies
+    interval: 1m
+    input_series:
+      - {series: 'up{job="checker",instance="a"}', values: '1x5 0x10'}
+      - {series: 'up{job="checker",instance="b"}', values: '1x10 0x5'}
+    alert_rule_test:
+      - {eval_time: 9m, alertname: CheckerDown, exp_alerts: []}
+      - eval_time: 13m
+        alertname: CheckerDown
+        exp_alerts:
+          - exp_labels: {severity: page}
+            exp_annotations:
+              summary: No copy of the checker is running
+              runbook_url: https://github.com/ardisujaya/sre-lab/blob/main/docs/runbooks/checker-down.md
+
+  - name: a site that is down, and one we can't judge
+    interval: 1m
+    input_series:
+      - {series: 'monitor_site_up{domain="down.example"}', values: '1 0x10'}
+      - {series: 'monitor_site_up{domain="unknown.example"}', values: '1 NaN NaN NaN NaN NaN NaN'}
+    alert_rule_test:
+      - {eval_time: 3m, alertname: SiteDown, exp_alerts: []}
+      - eval_time: 5m
+        alertname: SiteDown
+        exp_alerts:
+          - exp_labels: {severity: ticket, domain: down.example}
+            exp_annotations:
+              summary: down.example does not answer
+              runbook_url: https://github.com/ardisujaya/sre-lab/blob/main/docs/runbooks/site-problems.md

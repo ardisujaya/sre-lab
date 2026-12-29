@@ -1,0 +1,73 @@
+# The SLO: 99.5% of scheduled checks get a complete answer within 2 seconds,
+# over 28 days. So 0.5% may be bad. That 0.5% is the error budget.
+#
+# A burn rate of 1 uses the budget in exactly 28 days. The alerts look at two
+# windows: the long one proves the problem is real, and the short one makes
+# the alert stop soon after the problem does.
+groups:
+  - name: slo
+    rules:
+      - record: monitor:bad_share:5m
+        expr: sum(rate(monitor_requests_total{result!="good"}[5m])) / sum(rate(monitor_requests_total[5m]))
+      - record: monitor:bad_share:30m
+        expr: sum(rate(monitor_requests_total{result!="good"}[30m])) / sum(rate(monitor_requests_total[30m]))
+      - record: monitor:bad_share:1h
+        expr: sum(rate(monitor_requests_total{result!="good"}[1h])) / sum(rate(monitor_requests_total[1h]))
+      - record: monitor:bad_share:6h
+        expr: sum(rate(monitor_requests_total{result!="good"}[6h])) / sum(rate(monitor_requests_total[6h]))
+
+      - alert: ErrorBudgetBurningFast
+        # 14.4 times too fast: 2% of the 28-day budget goes in about an hour.
+        expr: monitor:bad_share:1h > 14.4 * 0.005 and monitor:bad_share:5m > 14.4 * 0.005
+        labels:
+          severity: page
+        annotations:
+          summary: "The checker is failing or slow for {{ $value | humanizePercentage }} of checks"
+          runbook_url: https://github.com/ardisujaya/sre-lab/blob/main/docs/runbooks/error-budget.md
+      - alert: ErrorBudgetBurningSlowly
+        # 6 times too fast: 5% of the budget goes in about 6 hours.
+        expr: monitor:bad_share:6h > 6 * 0.005 and monitor:bad_share:30m > 6 * 0.005
+        labels:
+          severity: ticket
+        annotations:
+          summary: "A small share of checks has been failing or slow for hours"
+          runbook_url: https://github.com/ardisujaya/sre-lab/blob/main/docs/runbooks/error-budget.md
+
+  - name: checker
+    rules:
+      - alert: CheckerDown
+        expr: sum(up{job="checker"}) == 0 or absent(up{job="checker"})
+        for: 1m
+        labels:
+          severity: page
+        annotations:
+          summary: No copy of the checker is running
+          runbook_url: https://github.com/ardisujaya/sre-lab/blob/main/docs/runbooks/checker-down.md
+      - alert: MonitorDown
+        # Without the monitor, the SLO has no data and its alerts can't fire.
+        expr: up{job="monitor"} == 0 or absent(up{job="monitor"})
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: The scheduled checks have stopped, so we can't see the SLO
+          runbook_url: https://github.com/ardisujaya/sre-lab/blob/main/docs/runbooks/monitor-down.md
+
+  - name: sites
+    rules:
+      - alert: SiteDown
+        expr: monitor_site_up == 0
+        for: 3m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.domain }} does not answer"
+          runbook_url: https://github.com/ardisujaya/sre-lab/blob/main/docs/runbooks/site-problems.md
+      - alert: CertificateExpiresSoon
+        expr: monitor_site_certificate_expiry_timestamp_seconds - time() < 14 * 86400
+        for: 1h
+        labels:
+          severity: ticket
+        annotations:
+          summary: "The certificate of {{ $labels.domain }} expires in {{ $value | humanizeDuration }}"
+          runbook_url: https://github.com/ardisujaya/sre-lab/blob/main/docs/runbooks/site-problems.md

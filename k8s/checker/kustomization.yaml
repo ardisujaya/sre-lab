@@ -1,0 +1,13 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: checker
+resources:
+  - namespace.yaml
+  - checker.yaml
+  - monitor.yaml
+  - ingress.yaml
+  - network-policy.yaml
+images:
+  - name: ghcr.io/ardisujaya/checker
+    # The last commit that changed the checker/ folder.
+    newTag: 84aeb0bcca0f334be36d378ab82f3e81908643c4

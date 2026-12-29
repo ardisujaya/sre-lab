@@ -1,0 +1,65 @@
+# Checks a fixed list of sites every 30 seconds through our own API.
+# One copy only: two would check everything twice.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: monitor
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: monitor
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: monitor
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: monitor
+          image: ghcr.io/ardisujaya/checker
+          imagePullPolicy: IfNotPresent
+          command: [".venv/bin/python", "-m", "app.monitor"]
+          env:
+            - name: CHECKER_URL
+              value: http://checker.checker.svc.cluster.local
+            - name: MONITOR_DOMAINS
+              value: ardisujaya.id,github.com,wikipedia.org,example.com
+            - name: MONITOR_INTERVAL_SECONDS
+              value: "30"
+          ports:
+            - name: metrics
+              containerPort: 9100
+          livenessProbe:
+            httpGet:
+              path: /metrics
+              port: metrics
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 20m
+              memory: 48Mi
+            limits:
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: monitor
+spec:
+  selector:
+    app: monitor
+  ports:
+    - name: metrics
+      port: 9100
