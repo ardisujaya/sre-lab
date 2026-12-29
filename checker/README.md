@@ -28,7 +28,7 @@ uv run pytest
 
 ## Images
 
-Every push runs the tests and builds the image for ARM and x86. Pushes to `main` publish it as `ghcr.io/ardisujaya/checker:<commit>`.
+Every push runs the tests and builds the image for ARM and x86. Pushes to `main` publish it as `ghcr.io/ardisujaya/checker:<commit>`, where `<commit>` is the last commit that changed this folder.
 
 ## Addresses
 
@@ -36,8 +36,13 @@ Every push runs the tests and builds the image for ARM and x86. Pushes to `main`
 |---|---|
 | `/` | The page |
 | `/api/check?domain=example.com` | The same results as JSON |
+| `/api/status` | Uptime of the watched sites, and the reliability target |
 | `/metrics` | Prometheus metrics |
 | `/healthz` | Kubernetes health check |
+
+## The monitor
+
+`python -m app.monitor` checks the sites in `MONITOR_DOMAINS` on a schedule, through the API above. It publishes the results as metrics, and Prometheus keeps the history. The page reads that history from `PROMETHEUS_URL`. Without that setting, the page hides the uptime section and still works.
 
 ## Metrics
 
@@ -48,21 +53,14 @@ Every push runs the tests and builds the image for ARM and x86. Pushes to `main`
 
 - `ok`: the domain looks healthy.
 - `problem`: the domain has a fault, such as an expired certificate. We did our job.
-- `error`: we could not find out because our side failed. **Only this counts against the SLO.**
+- `error`: we could not find out because our side failed. This counts against the reliability target.
 
-The share of checks that worked over the last hour:
-
-```promql
-1 - sum(rate(checker_checks_total{outcome="error"}[1h])) / sum(rate(checker_checks_total[1h]))
-```
+The monitor's `monitor_requests_total{result}` feeds the reliability target. `result` is `good`, `slow` (over 2 seconds) or `failed`.
 
 ## Design decisions
 
 - **Private addresses are refused.** Visitors choose where this server connects, so without a guard they could use it to reach private services (an attack called SSRF). We resolve the name once, refuse private addresses, and connect to that exact address. Redirects are shown but not followed.
-- **The domain is never a metric label.** Every new domain would create new time series and eventually exhaust Prometheus.
+- **A visitor's domain is never a metric label.** Every new domain would create new time series and eventually exhaust Prometheus. The monitor's list is short and fixed, so it can use labels.
+- **Our own DNS failures are not blamed on the domain.** "Server failure" can come from either side, so we look up a domain that always works. If that fails too, the fault is ours.
 - **The health check doesn't call other servers.** Otherwise someone else's outage would make Kubernetes restart our pods.
 
-## Before it goes public
-
-- Add rate limiting, so nobody can use it to flood other sites.
-- Keep `/metrics` off the public ingress.
