@@ -11,4 +11,4 @@ resources:
 images:
   - name: ghcr.io/ardisujaya/checker
     # The last commit that changed the checker/ folder.
-    newTag: 52293fb97857b37391ff834a04ede1900cf70539
+    newTag: 6f7c50d470137bb149adc4d1399305750c083676
