@@ -32,6 +32,7 @@ DNS_TIMEOUT = 3.0
 CERT_WARNING_DAYS = 14
 RECORD_TYPES = ("A", "AAAA", "CNAME", "MX", "NS", "TXT")
 LABEL = re.compile(r"^(?!-)[a-z0-9_-]{1,63}(?<!-)$")
+CONTROL_DOMAIN = "example.com"  # known to work, to test our own DNS
 INTERNAL_SUFFIXES = ("local", "localhost", "internal", "arpa", "onion")
 # Errors that mean this machine has a network problem, not the target.
 OUR_ERRNOS = {errno.ENETUNREACH, errno.ENETDOWN, errno.EADDRNOTAVAIL, errno.EMFILE}
@@ -54,6 +55,10 @@ class InvalidDomain(ValueError):
 
 class TargetProblem(Exception):
     """The domain has a fault. The checker itself worked."""
+
+
+class OurDnsFailed(Exception):
+    """Our own DNS server is broken, so we know nothing about the domain."""
 
 
 def normalise_domain(raw: str) -> str:
@@ -92,6 +97,15 @@ def is_public(address: str) -> bool:
     return True
 
 
+async def our_dns_works() -> bool:
+    """Look up a domain that always exists."""
+    try:
+        await dns.asyncresolver.resolve(CONTROL_DOMAIN + ".", "A", lifetime=DNS_TIMEOUT)
+    except dns.exception.DNSException:
+        return False
+    return True
+
+
 async def lookup(domain: str, record_type: str) -> list[str]:
     """Return records of one type. An empty list means there are none."""
     try:
@@ -103,6 +117,9 @@ async def lookup(domain: str, record_type: str) -> list[str]:
     except dns.resolver.NXDOMAIN as exc:
         raise TargetProblem("This domain does not exist in DNS.") from exc
     except dns.resolver.NoNameservers as exc:
+        # "Server failure" can come from the domain's DNS or from our own.
+        if not await our_dns_works():
+            raise OurDnsFailed from exc
         raise TargetProblem("The domain's DNS servers returned an error.") from exc
     return sorted(record.to_text() for record in answer)
 
@@ -227,6 +244,8 @@ async def run_check(check, domain: str) -> CheckResult:
         result = await check(domain)
     except TargetProblem as exc:
         result = CheckResult("problem", str(exc))
+    except OurDnsFailed:
+        result = CheckResult("error", "Our DNS server is not working.")
     except dns.exception.Timeout:
         result = CheckResult("error", "Our DNS lookup timed out.")
     except (TimeoutError, httpx.TimeoutException):

@@ -6,6 +6,7 @@ import ssl
 from datetime import datetime, timedelta, timezone
 
 import dns.exception
+import dns.resolver
 import httpx
 import pytest
 import trustme
@@ -162,6 +163,18 @@ async def test_dns_without_address_is_a_problem(fake_dns):
 async def test_dns_timeout_is_our_error(fake_dns):
     fake_dns(A=dns.exception.Timeout())
     assert (await checks.run_check(checks.check_dns, DOMAIN)).outcome == "error"
+
+
+@pytest.mark.parametrize("our_dns_works, outcome", [(True, "problem"), (False, "error")])
+async def test_dns_server_failure(monkeypatch, our_dns_works, outcome):
+    """If a domain we know is fine fails too, the fault is ours."""
+
+    async def resolve(name, record_type, lifetime):
+        if name != "example.com." or not our_dns_works:
+            raise dns.resolver.NoNameservers
+
+    monkeypatch.setattr(checks.dns.asyncresolver, "resolve", resolve)
+    assert (await checks.run_check(checks.check_dns, DOMAIN)).outcome == outcome
 
 
 # --- SSL ---
