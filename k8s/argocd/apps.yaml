@@ -1,12 +1,27 @@
 # Argo CD keeps the cluster the same as this repository. It checks for new
 # commits about every 3 minutes, and undoes changes made by hand.
 apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: sre-lab
+  namespace: argocd
+spec:
+  description: This repository only, and only into its own two namespaces
+  sourceRepos:
+    - git@github.com:ardisujaya/sre-lab.git
+  destinations:
+    - {server: https://kubernetes.default.svc, namespace: checker}
+    - {server: https://kubernetes.default.svc, namespace: monitoring}
+  clusterResourceWhitelist:
+    - {group: "", kind: Namespace}
+---
+apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: checker
   namespace: argocd
 spec:
-  project: default
+  project: sre-lab
   source:
     repoURL: git@github.com:ardisujaya/sre-lab.git
     targetRevision: main
@@ -24,7 +39,7 @@ metadata:
   name: monitoring
   namespace: argocd
 spec:
-  project: default
+  project: sre-lab
   source:
     repoURL: git@github.com:ardisujaya/sre-lab.git
     targetRevision: main

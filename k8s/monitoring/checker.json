@@ -598,7 +598,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(monitor_site_certificate_expiry_timestamp_seconds - time()) / 86400",
+          "expr": "floor((monitor_site_certificate_expiry_timestamp_seconds - time()) / 86400)",
           "legendFormat": "{{domain}}",
           "instant": true
         }
