@@ -20,9 +20,11 @@ This turns a new Ubuntu 24.04 LTS server, from any provider, into a locked-down,
 Rent it with Ubuntu 24.04 LTS, and add your SSH key while ordering if the provider offers that. If it only gives you a password, copy your key over first:
 
 ```bash
-ssh-keygen -t ed25519           # only if you have no key yet
-ssh-copy-id root@SERVER
+ssh-keygen -t ed25519 -f ~/.ssh/sre-lab-server
+ssh-copy-id -i ~/.ssh/sre-lab-server.pub -p PORT root@SERVER
 ```
+
+Many cheap servers share one address, and SSH has its own port number there. Use that number for `PORT`, and for `ansible_port` in the inventory.
 
 The playbook creates the user `ardi`, lets it in with that key, and then turns off passwords and `root` logins.
 
@@ -33,20 +35,20 @@ cp inventory.example.ini inventory.ini   # then fill in the server's address
 ansible-playbook -i inventory.ini playbook.yml
 ```
 
-Keep your old SSH session open until `ssh ardi@SERVER` works in a second one. Then change `ansible_user` to `ardi` in `inventory.ini`.
+Keep your old SSH session open until `ssh -i ~/.ssh/sre-lab-server -p PORT ardi@SERVER` works in a second one. Then change `ansible_user` to `ardi` in `inventory.ini`.
 
 ## 2. Use the cluster from your Mac
 
 The Kubernetes API isn't public, so reach it through SSH. Keep this running:
 
 ```bash
-ssh -N -L 16443:127.0.0.1:6443 ardi@SERVER
+ssh -N -i ~/.ssh/sre-lab-server -p PORT -L 16443:127.0.0.1:6443 ardi@SERVER
 ```
 
 In another terminal, copy the access file. It gives full control of the cluster, so keep it private:
 
 ```bash
-ssh ardi@SERVER sudo cat /etc/rancher/k3s/k3s.yaml | sed 's/:6443/:16443/' > ~/.kube/sre-lab-server
+ssh -i ~/.ssh/sre-lab-server -p PORT ardi@SERVER sudo cat /etc/rancher/k3s/k3s.yaml | sed 's/:6443/:16443/' > ~/.kube/sre-lab-server
 chmod 600 ~/.kube/sre-lab-server
 export KUBECONFIG=~/.kube/sre-lab-server
 ```

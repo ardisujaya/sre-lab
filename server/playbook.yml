@@ -5,7 +5,7 @@
   become: true
   vars:
     admin_user: ardi
-    admin_key_file: ~/.ssh/id_ed25519.pub # the public half of your key
+    admin_key_file: ~/.ssh/sre-lab-server.pub
     k3s_version: v1.36.4+k3s1
     k3s_installer_sha256: 46177d4c99440b4c0311b67233823a8e8a2fc09693f6c89af1a7161e152fbfad
   tasks:
@@ -40,9 +40,18 @@
           AllowTcpForwarding local
       notify: Reload SSH
 
-    - name: Check the SSH settings before using them
-      ansible.builtin.command: sshd -t
+    # Providers add their own settings, and the first file that sets a value wins.
+    - name: Read the SSH settings that will really be used
+      ansible.builtin.command: sshd -T
+      register: sshd
       changed_when: false
+
+    - name: Stop if a provider's file still allows passwords or root
+      ansible.builtin.assert:
+        that:
+          - "'passwordauthentication no' in sshd.stdout_lines"
+          - "'kbdinteractiveauthentication no' in sshd.stdout_lines"
+          - "'permitrootlogin no' in sshd.stdout_lines"
 
     - name: Install the firewall and automatic updates
       ansible.builtin.apt:
