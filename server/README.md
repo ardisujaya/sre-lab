@@ -7,7 +7,7 @@ This turns a new Ubuntu 24.04 LTS server, from any provider, into a locked-down,
 | Risk | Protection |
 |---|---|
 | Guessing the password | SSH accepts keys only, and never `root` |
-| Open ports | The firewall opens SSH only. The website opens no port: Cloudflare Tunnel connects from the inside out |
+| Open ports | The firewall opens SSH only, and only to one address if you set it. The website opens no port: Cloudflare Tunnel connects from the inside out |
 | Known security holes | Security updates install every day, with a restart at 3 AM Jakarta time when needed |
 | Reaching the admin tools | Prometheus, Alertmanager, Argo CD and the Kubernetes API have no public address |
 | Changing the dashboard | Grafana is view-only, and nobody can log in |
@@ -36,6 +36,17 @@ ansible-playbook -i inventory.ini playbook.yml
 ```
 
 Keep your old SSH session open until `ssh -i ~/.ssh/sre-lab-server -p PORT ardi@SERVER` works in a second one. Then change `ansible_user` to `ardi` in `inventory.ini`.
+
+### If your home address changes
+
+With `ssh_from` set, SSH stops answering when your internet provider gives you a new address. To get back in:
+
+1. Open the server's web console in your provider's panel and log in as `root` with the server's password. This isn't SSH, so the firewall doesn't block it.
+2. Look up your new address with `curl -4 https://ifconfig.me` on your own computer, then run this in the console:
+   ```bash
+   ufw limit from NEW_ADDRESS to any port 22 proto tcp
+   ```
+3. Change `ssh_from` in `inventory.ini` too, and remove the old rule with `ufw status numbered` and `ufw delete NUMBER`.
 
 ## 2. Use the cluster from your Mac
 

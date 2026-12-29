@@ -6,6 +6,7 @@
   vars:
     admin_user: ardi
     admin_key_file: ~/.ssh/sre-lab-server.pub
+    ssh_from: any # or your own public address, set in inventory.ini
     k3s_version: v1.36.4+k3s1
     k3s_installer_sha256: 46177d4c99440b4c0311b67233823a8e8a2fc09693f6c89af1a7161e152fbfad
   tasks:
@@ -72,11 +73,20 @@
 
     # Port 22 is the only open port. The website needs none, because
     # Cloudflare Tunnel connects from the inside out.
-    - name: Allow SSH, but slow down anyone who keeps trying
+    - name: Allow SSH from the chosen address, but slow down anyone who keeps trying
       community.general.ufw:
         rule: limit
+        from_ip: "{{ ssh_from }}"
         port: "22"
         proto: tcp
+
+    - name: Remove the rule that lets everyone reach SSH
+      community.general.ufw:
+        rule: limit
+        delete: true
+        port: "22"
+        proto: tcp
+      when: ssh_from != "any"
 
     - name: Let the pods talk to each other and to the server
       community.general.ufw:
