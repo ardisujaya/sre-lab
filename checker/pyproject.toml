@@ -11,6 +11,7 @@ dependencies = [
     "httpx>=0.29.0",
     "idna>=3.22",
     "prometheus-client>=0.27.0",
+    "publicsuffixlist>=1.1.2.20261224",
     "uvicorn>=0.58.0",
 ]
 

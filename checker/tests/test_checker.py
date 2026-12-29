@@ -294,4 +294,4 @@ def test_bad_input_is_400():
     with TestClient(main.app) as client:
         assert client.get("/api/check", params={"domain": "127.0.0.1"}).status_code == 400
         assert client.get("/healthz").json() == {"status": "ok"}
-        assert "Domain checker" in client.get("/").text
+        assert "Domain tools" in client.get("/").text

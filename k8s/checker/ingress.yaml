@@ -22,6 +22,13 @@ spec:
                 name: checker
                 port:
                   name: http
+          - path: /api/options
+            pathType: Exact
+            backend:
+              service:
+                name: checker
+                port:
+                  name: http
           - path: /api/status
             pathType: Exact
             backend:
@@ -30,7 +37,7 @@ spec:
                 port:
                   name: http
 ---
-# Each check makes requests to a stranger's server, so it gets a strict limit.
+# Checks and tools send traffic to a stranger's server, so they get a strict limit.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -49,8 +56,15 @@ spec:
                 name: checker
                 port:
                   name: http
+          - path: /api/tools
+            pathType: Prefix
+            backend:
+              service:
+                name: checker
+                port:
+                  name: http
 ---
-# Per visitor address: 20 checks a minute, with short bursts of up to 10.
+# Per visitor address: 20 requests a minute, with short bursts of up to 10.
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:

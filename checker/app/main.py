@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import os
 import time
 from pathlib import Path
 
@@ -9,7 +10,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, Response
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 
-from app import checks, status
+from app import checks, status, tools
 
 log = logging.getLogger("uvicorn.error")
 
@@ -25,7 +26,11 @@ CHECK_SECONDS = Histogram(
 )
 
 ALL_CHECKS = {"dns": checks.check_dns, "ssl": checks.check_ssl, "http": checks.check_http}
-for name in ALL_CHECKS:  # start every series at 0 so rate() sees the first failure
+# Traceroute and ping need a network that passes them on, and some don't.
+DISABLED_TOOLS = set(os.environ.get("DISABLED_TOOLS", "").split(","))
+TOOLS = {name: tool for name, tool in tools.TOOLS.items() if name not in DISABLED_TOOLS}
+
+for name in [*ALL_CHECKS, *(f"tool_{name}" for name in TOOLS)]:  # start at 0, so rate() sees the first failure
     CHECK_SECONDS.labels(name)
     for outcome in ("ok", "problem", "error"):
         CHECKS.labels(name, outcome)
@@ -33,10 +38,10 @@ for name in ALL_CHECKS:  # start every series at 0 so rate() sees the first fail
 app = FastAPI(title="Domain checker")
 
 
-async def measured(name: str, domain: str) -> checks.CheckResult:
+async def measured(name: str, check, domain: str) -> checks.CheckResult:
     started = time.perf_counter()
     try:
-        result = await checks.run_check(ALL_CHECKS[name], domain)
+        result = await checks.run_check(check, domain)
     except Exception:  # a bug in our code: count it, log it, keep serving
         log.exception("%s check crashed", name)
         result = checks.CheckResult("error", "The checker had an internal error.")
@@ -45,17 +50,41 @@ async def measured(name: str, domain: str) -> checks.CheckResult:
     return result
 
 
-@app.get("/api/check")
-async def check(domain: str) -> dict:
+def valid_domain(raw: str) -> str:
     try:
-        name = checks.normalise_domain(domain)
+        return checks.normalise_domain(raw)
     except checks.InvalidDomain as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    results = await asyncio.gather(*(measured(check_name, name) for check_name in ALL_CHECKS))
+
+
+@app.get("/api/check")
+async def check(domain: str) -> dict:
+    name = valid_domain(domain)
+    results = await asyncio.gather(
+        *(measured(key, function, name) for key, function in ALL_CHECKS.items())
+    )
     return {
         "domain": name,
         "checks": {key: result.as_dict() for key, result in zip(ALL_CHECKS, results)},
     }
+
+
+@app.get("/api/options")
+def list_tools() -> dict:
+    """The tools that work here, so the page only shows those."""
+    return {name: options for name, (_, options) in TOOLS.items()}
+
+
+@app.get("/api/tools/{tool}")
+async def use_tool(tool: str, domain: str, option: str = "") -> dict:
+    if tool not in TOOLS:
+        raise HTTPException(status_code=404, detail="There is no such tool.")
+    function, options = TOOLS[tool]
+    if options and option not in options:
+        raise HTTPException(status_code=400, detail="Choose one of: " + ", ".join(options) + ".")
+    name = valid_domain(domain)
+    result = await measured(f"tool_{tool}", lambda d: function(d, option), name)
+    return {"domain": name, "result": result.as_dict()}
 
 
 @app.get("/api/status")

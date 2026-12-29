@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Domain checker</title>
+<title>Domain tools</title>
 <style>
   :root { color-scheme: light dark; --line: light-dark(#d5dad7, #35403b); --soft: light-dark(#59645f, #9caaa3);
     --ok: light-dark(#19704a, #6fd3a2); --problem: light-dark(#b3261e, #ff9b90); --error: light-dark(#8a5a00, #f0bf62); }
@@ -11,9 +11,17 @@
     background: light-dark(#fafbfa, #151a18); color: light-dark(#18211d, #e6ece9); }
   h1 { font-size: 1.75rem; margin: 0 0 .25rem; }
   p { margin: 0; color: var(--soft); }
-  form { display: flex; gap: .5rem; margin: 1.5rem 0; }
-  input, button { font: inherit; padding: .65rem .85rem; border-radius: 6px; border: 1px solid var(--line); }
-  input { flex: 1; min-width: 0; background: light-dark(#fff, #1d2421); color: inherit; }
+  form { margin: 1.5rem 0; }
+  .ask { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .6rem; }
+  fieldset { border: 0; margin: 0 0 .75rem; padding: 0; display: flex; flex-wrap: wrap; gap: .4rem; }
+  legend { position: absolute; clip-path: inset(50%); }
+  #tools label { padding: .4rem .8rem; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+  #tools label:has(:checked) { border-color: var(--ok); color: var(--ok); font-weight: 600; }
+  #tools label:has(:focus-visible) { outline: 2px solid var(--ok); outline-offset: 2px; }
+  #tools input { position: absolute; opacity: 0; pointer-events: none; }
+  .ask input, select, button { font: inherit; padding: .65rem .85rem; border-radius: 6px; border: 1px solid var(--line); }
+  select { background: light-dark(#fff, #1d2421); color: inherit; }
+  .ask input { flex: 1 1 12rem; min-width: 0; background: light-dark(#fff, #1d2421); color: inherit; }
   button { background: light-dark(#19704a, #6fd3a2); color: light-dark(#fff, #10201a); font-weight: 600; cursor: pointer; }
   button:disabled { opacity: .6; cursor: wait; }
   section { border-top: 1px solid var(--line); padding: 1.25rem 0; }
@@ -39,11 +47,16 @@
 </style>
 </head>
 <body>
-<h1>Domain checker</h1>
-<p>See a domain's DNS records, certificate expiry, and whether its site answers.</p>
+<h1>Domain tools</h1>
+<p>Find out why a website isn't working. Pick a tool and enter a domain.</p>
 <form id="form">
+  <fieldset id="tools"><legend>Tool</legend></fieldset>
+  <p id="about"></p>
+  <div class="ask">
   <input id="domain" aria-label="Domain" placeholder="example.com" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+  <select id="option" hidden></select>
   <button id="button">Check</button>
+  </div>
 </form>
 <div id="results" aria-live="polite"></div>
 <div id="status" hidden>
@@ -58,9 +71,22 @@
 <script>
 const $ = id => document.getElementById(id);
 const TITLES = { dns: "DNS", ssl: "SSL certificate", http: "HTTP" };
+const TOOLS = {
+  check: ["Full check", "Checks DNS, the SSL certificate and the website together."],
+  dns: ["DNS lookup", "Shows one type of DNS record."],
+  ping: ["Ping", "Sends 4 small packets and times the answers."],
+  traceroute: ["Traceroute", "Lists the routers between this server and the domain."],
+  port: ["Port check", "Tries to connect to one common port."],
+  headers: ["HTTP headers", "Shows what the web server sends before the page."],
+  whois: ["WHOIS", "Shows who the domain is registered with, and until when."],
+};
+let options = {};
 const OUTCOMES = { ok: "OK", problem: "Problem", error: "Couldn't check" };
 const LABELS = { expires: "Expires", days_left: "Days left", issuer: "Issuer", scheme: "Protocol",
-  status: "Status", response_ms: "Response (ms)", redirects_to: "Redirects to" };
+  status: "Status", response_ms: "Response (ms)", redirects_to: "Redirects to", address: "Address",
+  sent: "Sent", received: "Answered", fastest_ms: "Fastest (ms)", average_ms: "Average (ms)", slowest_ms: "Slowest (ms)",
+  hops: "Route", headers: "Headers", domain: "Domain", registrar: "Registrar", registered: "Registered",
+  changed: "Last changed", name_servers: "Name servers" };
 
 // Always textContent, never innerHTML: DNS records are text a stranger wrote.
 function el(tag, text, className = "") {
@@ -70,9 +96,9 @@ function el(tag, text, className = "") {
   return node;
 }
 
-function card(name, result) {
+function card(title, result) {
   const section = document.createElement("section");
-  const heading = el("h2", TITLES[name]);
+  const heading = el("h2", title);
   heading.append(el("span", OUTCOMES[result.outcome], result.outcome));
   const list = document.createElement("dl");
   const { records = {}, ...rest } = result.details;
@@ -82,16 +108,47 @@ function card(name, result) {
   return section;
 }
 
+const chosen = () => new FormData($("form")).get("tool");
+
+function chooseTool() {
+  const tool = chosen(), choices = options[tool] ?? [];
+  $("about").textContent = TOOLS[tool][1];
+  $("option").hidden = !choices.length;
+  $("option").setAttribute("aria-label", tool === "port" ? "Port" : "Record type");
+  $("option").replaceChildren(...choices.map(choice => new Option(choice)));
+  if (tool === "port") $("option").value = "443";
+  $("results").replaceChildren();
+}
+
+async function showTools() {
+  try { options = await (await fetch("/api/options")).json(); } catch { /* the full check still works */ }
+  for (const name of Object.keys(TOOLS)) {
+    if (name !== "check" && !(name in options)) continue;
+    const label = el("label", TOOLS[name][0]), radio = document.createElement("input");
+    Object.assign(radio, { type: "radio", name: "tool", value: name, checked: name === "check" });
+    label.prepend(radio);
+    $("tools").append(label);
+  }
+  $("tools").addEventListener("change", chooseTool);
+  chooseTool();
+}
+showTools();
+
 $("form").addEventListener("submit", async event => {
   event.preventDefault();
   $("button").disabled = true;
   $("results").replaceChildren(el("p", "Checking…"));
   try {
-    const response = await fetch("/api/check?domain=" + encodeURIComponent($("domain").value));
+    const tool = chosen(), query = new URLSearchParams({ domain: $("domain").value });
+    if (!$("option").hidden) query.set("option", $("option").value);
+    const response = await fetch(`/api/${tool === "check" ? "check" : "tools/" + tool}?${query}`);
     if (response.status === 429) throw new Error("Too many checks at once. Wait a few seconds and try again.");
     const body = await response.json();
     if (!response.ok) throw new Error(body.detail);
-    $("results").replaceChildren(...Object.entries(body.checks).map(([name, result]) => card(name, result)));
+    if (tool !== chosen()) return;  // they picked another tool while waiting
+    $("results").replaceChildren(...(body.checks
+      ? Object.entries(body.checks).map(([name, result]) => card(TITLES[name], result))
+      : [card(TOOLS[tool][0], body.result)]));
   } catch (error) {
     $("results").replaceChildren(el("p", error.message, "problem"));
   } finally {

@@ -35,7 +35,7 @@ LABEL = re.compile(r"^(?!-)[a-z0-9_-]{1,63}(?<!-)$")
 CONTROL_DOMAIN = "example.com"  # known to work, to test our own DNS
 INTERNAL_SUFFIXES = ("local", "localhost", "internal", "arpa", "onion")
 # Errors that mean this machine has a network problem, not the target.
-OUR_ERRNOS = {errno.ENETUNREACH, errno.ENETDOWN, errno.EADDRNOTAVAIL, errno.EMFILE}
+OUR_ERRNOS = {errno.EPERM, errno.EACCES, errno.ENETUNREACH, errno.ENETDOWN, errno.EADDRNOTAVAIL, errno.EMFILE}
 
 
 @dataclass
@@ -201,17 +201,19 @@ async def check_ssl(domain: str, port: int = 443) -> CheckResult:
 
 
 async def check_http(
-    domain: str, https_port: int = 443, http_port: int = 80
+    domain: str, https_port: int = 443, http_port: int = 80, include_headers: bool = False
 ) -> CheckResult:
     """Ask for the home page. Try HTTPS first, then plain HTTP."""
     ip = await resolve_public_ip(domain)
     try:
-        return await request_home_page("https", ip, domain, https_port)
+        return await request_home_page("https", ip, domain, https_port, include_headers)
     except (httpx.ConnectError, httpx.ConnectTimeout):
-        return await request_home_page("http", ip, domain, http_port)
+        return await request_home_page("http", ip, domain, http_port, include_headers)
 
 
-async def request_home_page(scheme: str, ip: str, domain: str, port: int) -> CheckResult:
+async def request_home_page(
+    scheme: str, ip: str, domain: str, port: int, include_headers: bool
+) -> CheckResult:
     host = f"[{ip}]" if ":" in ip else ip
     # verify=False because the SSL check already reports certificate faults.
     # Redirects are reported, not followed: they could lead to a private host.
@@ -231,6 +233,8 @@ async def request_home_page(scheme: str, ip: str, domain: str, port: int) -> Che
     details = {"scheme": scheme, "status": response.status_code, "response_ms": response_ms}
     if "location" in response.headers:
         details["redirects_to"] = response.headers["location"]
+    if include_headers:
+        details["headers"] = [f"{name}: {value}" for name, value in response.headers.multi_items()]
     message = f"Answered with status {response.status_code} over {scheme.upper()}."
     # A 404 still proves the server is up. A 5xx means it is failing.
     outcome = "problem" if response.status_code >= 500 else "ok"
