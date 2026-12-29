@@ -26,6 +26,10 @@ Run the tests, which need no internet:
 uv run pytest
 ```
 
+## Images
+
+Every push runs the tests and builds the image for ARM and x86. Pushes to `main` publish it as `ghcr.io/ardisujaya/checker:<commit>`.
+
 ## Addresses
 
 | Path | Use |
