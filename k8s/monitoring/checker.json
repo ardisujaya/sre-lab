@@ -637,8 +637,12 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "red",
+                "color": "orange",
                 "value": null
+              },
+              {
+                "color": "red",
+                "value": -100000
               },
               {
                 "color": "orange",
@@ -650,7 +654,8 @@
               }
             ]
           },
-          "decimals": 0
+          "decimals": 0,
+          "noValue": "Unknown"
         },
         "overrides": []
       },

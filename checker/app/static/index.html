@@ -112,10 +112,10 @@ function card(title, result) {
   return section;
 }
 
-// Dates arrive as 2027-03-27T23:42:09+00:00. Show them as 27 March 2027.
+// Dates arrive as 2027-03-27T23:42:09+00:00. WHOIS often has only the day. Show both as 27 March 2027.
 function readable(value) {
   if (Array.isArray(value)) return value.join("\n");
-  if (!/^\d{4}-\d\d-\d\d[T ]/.test(value) || isNaN(Date.parse(value))) return value;
+  if (!/^\d{4}-\d\d-\d\d([T ]|$)/.test(value) || isNaN(Date.parse(value))) return value;
   return new Date(value).toLocaleDateString("en-GB", { dateStyle: "long", timeZone: "UTC" });
 }
 
@@ -185,7 +185,8 @@ function siteRow(site) {
   hours.append(...site.hours.map((share, i) => bar(share, 23 - i)));
   // Don't claim a full day when the history is shorter.
   const known = site.hours.filter(share => share != null).length;
-  const facts = [known ? `${percent(site.uptime_24h)} uptime over ${known === 1 ? "1 hour" : known + " hours"} with data` : "No uptime data yet"];
+  const facts = [!known ? "No uptime data yet" : `${percent(site.uptime_24h)} uptime ` +
+    (known === 24 ? "in the last 24 hours" : `from at most ${known} hour${known === 1 ? "" : "s"} of data`)];
   if (site.response_seconds != null) facts.push(`answers in ${Math.round(site.response_seconds * 1000)} ms`);
   if (site.certificate_days != null) facts.push(`certificate has ${site.certificate_days} days left`);
   row.append(top, hours, el("div", facts.join(" · "), "facts"));

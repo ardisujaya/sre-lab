@@ -59,7 +59,7 @@ Prometheus now gets the addresses of pods and of Alertmanager from Kubernetes it
 | Grafana was empty during the outage, because it also found Prometheus by name. So did the page. | Prometheus has a fixed address, and both use it | Not yet |
 | "Alerts firing" showed a green "No data" while two alerts were firing | It is orange and says "Unknown" when it can't tell | Not yet |
 | Our API looked faster during the outage, because quick failures were timed too | Only complete answers are timed | Not yet |
-| The page claimed "100% uptime in the last 24 hours" with about 2 hours of data | It says how many hours have data | Not needed |
+| The page claimed "100% uptime in the last 24 hours" with about 2 hours of data | It says how much data there is | Not needed |
 
 ## Still open
 
