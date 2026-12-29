@@ -24,6 +24,9 @@ log = logging.getLogger("monitor")
 
 SLO_SECONDS = 2.0
 REQUEST_TIMEOUT = 20.0
+# Prometheus must read every counter at 0 before the first check. It measures
+# growth between readings, so it would never see a failure that came earlier.
+START_DELAY = 30.0
 
 REQUESTS = Counter(
     "monitor_requests_total",
@@ -125,7 +128,7 @@ async def main() -> None:
     ) as client:
         await asyncio.gather(
             *(
-                check_forever(client, domain, interval, delay=i * interval / len(domains))
+                check_forever(client, domain, interval, START_DELAY + i * interval / len(domains))
                 for i, domain in enumerate(domains)
             )
         )
