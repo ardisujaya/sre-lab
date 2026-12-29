@@ -1,6 +1,6 @@
-# Domain checker
+# Domain tools
 
-Type a domain and see its DNS records, when its certificate expires, and whether its site answers. This is the service that the rest of `sre-lab` runs and monitors.
+A full check of a domain (DNS, certificate, website), and single tools: DNS lookup, ping, traceroute, port check, HTTP headers and WHOIS. This is the service that the rest of `sre-lab` runs and monitors.
 
 ## Run it
 
@@ -36,6 +36,8 @@ Every push runs the tests and builds the image for ARM and x86. Pushes to `main`
 |---|---|
 | `/` | The page |
 | `/api/check?domain=example.com` | The same results as JSON |
+| `/api/tools/ping?domain=example.com` | One tool. Some need an `option`, such as `port?domain=example.com&option=443` |
+| `/api/options` | The tools and their options |
 | `/api/status` | Uptime of the watched sites, and the reliability target |
 | `/metrics` | Prometheus metrics |
 | `/healthz` | Kubernetes health check |
@@ -62,5 +64,8 @@ The monitor's `monitor_requests_total{result}` feeds the reliability target. `re
 - **Private addresses are refused.** Visitors choose where this server connects, so without a guard they could use it to reach private services (an attack called SSRF). We resolve the name once, refuse private addresses, and connect to that exact address. Redirects are shown but not followed.
 - **A visitor's domain is never a metric label.** Every new domain would create new time series and eventually exhaust Prometheus. The monitor's list is short and fixed, so it can use labels.
 - **Our own DNS failures are not blamed on the domain.** "Server failure" can come from either side, so we look up a domain that always works. If that fails too, the fault is ours.
+- **The port check has a short fixed list, one port at a time.** Otherwise strangers could scan other people's servers from ours.
+- **WHOIS leaves out the owner's details**, even where a registry shows them.
+- **Ping and traceroute need the network's help.** Some networks drop their packets. Set `DISABLED_TOOLS=ping,traceroute` to hide them there. On a Mac, traceroute only works inside the Linux container.
 - **The health check doesn't call other servers.** Otherwise someone else's outage would make Kubernetes restart our pods.
 

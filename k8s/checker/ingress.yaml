@@ -64,7 +64,10 @@ spec:
                 port:
                   name: http
 ---
-# Per visitor address: 20 requests a minute, with short bursts of up to 10.
+# Per visitor: 20 requests a minute, with short bursts of up to 10.
+# Behind Cloudflare Tunnel, every request comes from the tunnel, so the visitor
+# is known by the header Cloudflare sets. Nobody can fake it on the server,
+# because nothing else can reach it. On the Mac, everyone shares one limit.
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:
@@ -74,3 +77,5 @@ spec:
     average: 20
     period: 1m
     burst: 10
+    sourceCriterion:
+      requestHeaderName: CF-Connecting-IP

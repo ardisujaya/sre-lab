@@ -2,7 +2,7 @@
 
 A small website that I run the way a production service is run. The website is simple on purpose. The point is everything around it: automatic deploys, a reliability target, alerts, runbooks, and failures I caused and wrote up.
 
-**The website:** type a domain and see its DNS records, when its certificate expires, and whether its site answers. It also watches a few sites and shows their uptime.
+**The website:** tools that help find out why a site isn't working: a full check of DNS, certificate and website, plus DNS lookup, ping, traceroute, port check, HTTP headers and WHOIS. It also watches a few sites and shows their uptime.
 
 ## How it fits together
 
@@ -25,7 +25,7 @@ flowchart LR
 
 **99.5% of scheduled checks get a complete answer within 2 seconds, over 28 days.**
 
-- The monitor asks the checker the same way a visitor does, so this measures what a visitor gets.
+- The monitor asks the checker the same way a visitor does, so this measures what a visitor gets from the full check. The other tools are not part of the target.
 - A site that is down does not count against us. We did our job by reporting it.
 - The other 0.5% is the error budget. Alerts fire when it is being used up too fast, not when a CPU is busy.
 
@@ -35,6 +35,7 @@ flowchart LR
 |---|---|
 | [`checker/`](checker) | The website, its API and the monitor, in Python |
 | [`k8s/`](k8s) | Everything that runs in the cluster, and how to set it up |
+| [`server/`](server) | Setup of the public server, not in use yet |
 | [`docs/runbooks/`](docs/runbooks) | What to do for each alert |
 | [`docs/postmortems/`](docs/postmortems) | What broke, why, and what changed |
 | [`docs/go-live.md`](docs/go-live.md) | What is left before it goes on the internet |

@@ -1,0 +1,6 @@
+# Only for the public server. The Mac doesn't use this folder.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - tunnel.yaml
+  - status-address.yaml

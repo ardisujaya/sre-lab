@@ -1,0 +1,33 @@
+# Apply this on the public server only, after apps.yaml.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: server
+  namespace: argocd
+spec:
+  description: The tunnel and the public addresses
+  sourceRepos:
+    - git@github.com:ardisujaya/sre-lab.git
+  destinations:
+    - {server: https://kubernetes.default.svc, namespace: tunnel}
+    - {server: https://kubernetes.default.svc, namespace: monitoring}
+  clusterResourceWhitelist:
+    - {group: "", kind: Namespace}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: server
+  namespace: argocd
+spec:
+  project: server
+  source:
+    repoURL: git@github.com:ardisujaya/sre-lab.git
+    targetRevision: main
+    path: k8s/server
+  destination:
+    server: https://kubernetes.default.svc
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

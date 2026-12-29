@@ -1,0 +1,111 @@
+# Turns a new Ubuntu server into a locked-down, one-node Kubernetes cluster.
+# Safe to run again: it only changes what is different.
+- name: Set up the server
+  hosts: server
+  become: true
+  vars:
+    k3s_version: v1.36.4+k3s1
+    k3s_installer_sha256: 46177d4c99440b4c0311b67233823a8e8a2fc09693f6c89af1a7161e152fbfad
+  tasks:
+    # Turning off passwords without a working key would lock you out.
+    - name: Look for your SSH key on the server
+      ansible.builtin.command: grep -cE "^(ssh|ecdsa|sk-)" /home/{{ ansible_user }}/.ssh/authorized_keys
+      register: keys
+      changed_when: false
+      failed_when: keys.stdout | default('0') | int == 0
+
+    - name: Allow SSH with a key only
+      ansible.builtin.copy:
+        dest: /etc/ssh/sshd_config.d/00-keys-only.conf
+        mode: "0644"
+        content: |
+          PasswordAuthentication no
+          KbdInteractiveAuthentication no
+          PermitRootLogin no
+          AllowTcpForwarding local
+      notify: Reload SSH
+
+    - name: Check the SSH settings before using them
+      ansible.builtin.command: sshd -t
+      changed_when: false
+
+    - name: Install the firewall and automatic updates
+      ansible.builtin.apt:
+        name: [ufw, unattended-upgrades]
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Install security updates every day and restart at night if needed
+      ansible.builtin.copy:
+        dest: /etc/apt/apt.conf.d/52-automatic-updates
+        mode: "0644"
+        content: |
+          APT::Periodic::Enable "1";
+          APT::Periodic::Update-Package-Lists "1";
+          APT::Periodic::Unattended-Upgrade "1";
+          Unattended-Upgrade::Automatic-Reboot "true";
+          Unattended-Upgrade::Automatic-Reboot-Time "20:00"; // UTC, 3 AM in Jakarta
+
+    # Port 22 is the only open port. The website needs none, because
+    # Cloudflare Tunnel connects from the inside out.
+    - name: Allow SSH, but slow down anyone who keeps trying
+      community.general.ufw:
+        rule: limit
+        port: "22"
+        proto: tcp
+
+    - name: Let the pods talk to each other and to the server
+      community.general.ufw:
+        rule: allow
+        from_ip: "{{ item }}"
+      loop:
+        - 10.42.0.0/16 # pods
+        - 10.43.0.0/16 # services
+
+    - name: Block everything else that comes in
+      community.general.ufw:
+        state: enabled
+        default: deny
+        direction: incoming
+
+    - name: Make the Kubernetes settings folder
+      ansible.builtin.file:
+        path: /etc/rancher/k3s
+        state: directory
+        mode: "0755"
+
+    - name: Write the Kubernetes settings
+      ansible.builtin.copy:
+        dest: /etc/rancher/k3s/config.yaml
+        mode: "0600"
+        content: |
+          # servicelb would open ports 80 and 443 to the world, past the firewall.
+          disable: [servicelb]
+          secrets-encryption: true
+          write-kubeconfig-mode: "0600"
+      notify: Restart Kubernetes
+
+    - name: Download the Kubernetes installer
+      ansible.builtin.get_url:
+        url: https://raw.githubusercontent.com/k3s-io/k3s/{{ k3s_version | urlencode }}/install.sh
+        dest: /usr/local/sbin/install-k3s.sh
+        checksum: sha256:{{ k3s_installer_sha256 }}
+        mode: "0700"
+
+    - name: Install Kubernetes
+      ansible.builtin.command: /usr/local/sbin/install-k3s.sh
+      args:
+        creates: /usr/local/bin/k3s
+      environment:
+        INSTALL_K3S_VERSION: "{{ k3s_version }}"
+
+  handlers:
+    - name: Reload SSH
+      ansible.builtin.service:
+        name: ssh
+        state: reloaded
+
+    - name: Restart Kubernetes
+      ansible.builtin.service:
+        name: k3s
+        state: restarted
