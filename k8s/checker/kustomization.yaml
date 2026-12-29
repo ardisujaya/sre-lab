@@ -7,6 +7,7 @@ resources:
   - monitor.yaml
   - ingress.yaml
   - network-policy.yaml
+  - prometheus-access.yaml
 images:
   - name: ghcr.io/ardisujaya/checker
     # The last commit that changed the checker/ folder.

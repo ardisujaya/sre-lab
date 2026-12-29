@@ -5,8 +5,11 @@ import errno
 import ssl
 from datetime import datetime, timedelta, timezone
 
+import dns.asyncresolver
 import dns.exception
+import dns.message
 import dns.resolver
+import dns.rrset
 import httpx
 import pytest
 import trustme
@@ -169,12 +172,39 @@ async def test_dns_timeout_is_our_error(fake_dns):
 async def test_dns_server_failure(monkeypatch, our_dns_works, outcome):
     """If a domain we know is fine fails too, the fault is ours."""
 
-    async def resolve(name, record_type, lifetime):
-        if name != "example.com." or not our_dns_works:
+    async def resolve(name, record_type):
+        if name != "example.com" or not our_dns_works:
             raise dns.resolver.NoNameservers
 
-    monkeypatch.setattr(checks.dns.asyncresolver, "resolve", resolve)
+    monkeypatch.setattr(checks, "resolve", resolve)
     assert (await checks.run_check(checks.check_dns, DOMAIN)).outcome == outcome
+
+
+async def test_a_lost_dns_packet_is_asked_again_quickly(monkeypatch):
+    """The first question gets no answer. The second does."""
+    questions = []
+
+    class Server(asyncio.DatagramProtocol):
+        def connection_made(self, transport):
+            self.transport = transport
+
+        def datagram_received(self, data, address):
+            questions.append(data)
+            if len(questions) > 1:
+                reply = dns.message.make_response(dns.message.from_wire(data))
+                reply.answer.append(dns.rrset.from_text("example.org.", 60, "IN", "A", "1.1.1.1"))
+                self.transport.sendto(reply.to_wire(), address)
+
+    loop = asyncio.get_running_loop()
+    transport, _ = await loop.create_datagram_endpoint(Server, local_addr=("127.0.0.1", 0))
+    resolver = dns.asyncresolver.Resolver(configure=False)
+    resolver.nameservers = ["127.0.0.1"]
+    resolver.port = transport.get_extra_info("sockname")[1]
+    monkeypatch.setattr(checks.dns.asyncresolver, "get_default_resolver", lambda: resolver)
+    started = loop.time()
+    assert await checks.lookup("example.org", "A") == ["1.1.1.1"]
+    assert loop.time() - started < 1.5
+    transport.close()
 
 
 # --- SSL ---

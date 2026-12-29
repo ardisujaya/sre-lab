@@ -4,21 +4,33 @@ global:
 
 rule_files: [rules.yml]
 
+# Prometheus finds everything through the Kubernetes API, not by name. In our
+# first DNS outage it used names, went blind, and could not send its alerts.
+# See docs/postmortems/2026-12-29-dns-outage.md.
 alerting:
   alertmanagers:
-    - static_configs:
-        - targets: [alertmanager:9093]
+    - kubernetes_sd_configs:
+        - role: pod
+          namespaces: {names: [monitoring]}
+      relabel_configs:
+        - {source_labels: [__meta_kubernetes_pod_label_app], regex: alertmanager, action: keep}
+        - {source_labels: [__meta_kubernetes_pod_phase], regex: Running, action: keep}
 
 scrape_configs:
   - job_name: checker
-    dns_sd_configs:
-      - names: [checker-pods.checker.svc.cluster.local]
-        type: A
-        port: 8080
-        refresh_interval: 10s
+    kubernetes_sd_configs: &pods
+      - role: pod
+        namespaces: {names: [checker]}
+    relabel_configs:
+      - {source_labels: [__meta_kubernetes_pod_label_app], regex: checker, action: keep}
+      - {source_labels: [__meta_kubernetes_pod_phase], regex: Running, action: keep}
+      - {source_labels: [__meta_kubernetes_pod_name], target_label: pod}
   - job_name: monitor
-    static_configs:
-      - targets: [monitor.checker.svc.cluster.local:9100]
+    kubernetes_sd_configs: *pods
+    relabel_configs:
+      - {source_labels: [__meta_kubernetes_pod_label_app], regex: monitor, action: keep}
+      - {source_labels: [__meta_kubernetes_pod_phase], regex: Running, action: keep}
+      - {source_labels: [__meta_kubernetes_pod_name], target_label: pod}
   - job_name: prometheus
     static_configs:
       - targets: [localhost:9090]

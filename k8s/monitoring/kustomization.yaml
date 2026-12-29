@@ -4,6 +4,7 @@ namespace: monitoring
 resources:
   - namespace.yaml
   - prometheus.yaml
+  - prometheus-access.yaml
   - alertmanager.yaml
   - grafana.yaml
 # Each name gets a hash of the content, so a changed file restarts its pod.

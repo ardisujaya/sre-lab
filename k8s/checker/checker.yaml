@@ -12,6 +12,7 @@ spec:
     rollingUpdate:
       maxUnavailable: 0 # a bad new version never replaces a working pod
       maxSurge: 1
+  progressDeadlineSeconds: 180 # then Argo CD shows the update as failed
   template:
     metadata:
       labels:
@@ -72,16 +73,3 @@ spec:
     - name: http
       port: 80
       targetPort: http
----
-# Gives Prometheus the address of every pod, not one shared address.
-apiVersion: v1
-kind: Service
-metadata:
-  name: checker-pods
-spec:
-  clusterIP: None
-  selector:
-    app: checker
-  ports:
-    - name: http
-      port: 8080

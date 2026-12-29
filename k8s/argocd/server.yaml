@@ -27,6 +27,7 @@ spec:
     path: k8s/server
   destination:
     server: https://kubernetes.default.svc
+    namespace: tunnel
   syncPolicy:
     automated:
       prune: true

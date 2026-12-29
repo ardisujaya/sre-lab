@@ -1,5 +1,6 @@
 # Checks a fixed list of sites every 30 seconds through our own API.
-# One copy only: two would check everything twice.
+# One copy only: two would check everything twice. During an update, both run
+# for a moment, so that a broken new version never stops the monitoring.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -10,7 +11,10 @@ spec:
     matchLabels:
       app: monitor
   strategy:
-    type: Recreate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  progressDeadlineSeconds: 180 # then Argo CD shows the update as failed
   template:
     metadata:
       labels:
@@ -36,6 +40,10 @@ spec:
           ports:
             - name: metrics
               containerPort: 9100
+          readinessProbe:
+            httpGet:
+              path: /metrics
+              port: metrics
           livenessProbe:
             httpGet:
               path: /metrics
@@ -52,14 +60,3 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: monitor
-spec:
-  selector:
-    app: monitor
-  ports:
-    - name: metrics
-      port: 9100

@@ -29,6 +29,9 @@ from cryptography import x509
 
 CONNECT_TIMEOUT = 5.0  # seconds, for each network step
 DNS_TIMEOUT = 3.0
+# DNS packets sometimes get lost. Ask again soon: the default is to wait 2 seconds,
+# which is already our whole target for a complete answer.
+DNS_RETRY_AFTER = 0.5
 CERT_WARNING_DAYS = 14
 RECORD_TYPES = ("A", "AAAA", "CNAME", "MX", "NS", "TXT")
 LABEL = re.compile(r"^(?!-)[a-z0-9_-]{1,63}(?<!-)$")
@@ -97,10 +100,17 @@ def is_public(address: str) -> bool:
     return True
 
 
+async def resolve(domain: str, record_type: str) -> dns.resolver.Answer:
+    resolver = dns.asyncresolver.get_default_resolver()
+    resolver.timeout = DNS_RETRY_AFTER
+    # The final dot means "exactly this name", never one inside our cluster.
+    return await resolver.resolve(domain + ".", record_type, lifetime=DNS_TIMEOUT)
+
+
 async def our_dns_works() -> bool:
     """Look up a domain that always exists."""
     try:
-        await dns.asyncresolver.resolve(CONTROL_DOMAIN + ".", "A", lifetime=DNS_TIMEOUT)
+        await resolve(CONTROL_DOMAIN, "A")
     except dns.exception.DNSException:
         return False
     return True
@@ -109,9 +119,7 @@ async def our_dns_works() -> bool:
 async def lookup(domain: str, record_type: str) -> list[str]:
     """Return records of one type. An empty list means there are none."""
     try:
-        answer = await dns.asyncresolver.resolve(
-            domain + ".", record_type, lifetime=DNS_TIMEOUT
-        )
+        answer = await resolve(domain, record_type)
     except dns.resolver.NoAnswer:
         return []
     except dns.resolver.NXDOMAIN as exc:
@@ -146,7 +154,7 @@ async def check_dns(domain: str) -> CheckResult:
             "problem", "The domain has no A or AAAA record.", details={"records": records}
         )
     total = sum(len(found) for found in records.values())
-    return CheckResult("ok", f"Found {total} records.", details={"records": records})
+    return CheckResult("ok", f"Found {total} {'record' if total == 1 else 'records'}.", details={"records": records})
 
 
 async def fetch_certificate(
