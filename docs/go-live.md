@@ -1,6 +1,6 @@
 # Before it goes on the internet
 
-1. **Rent a server.** The recommendation is 2 CPUs and 4 GB of memory, in Singapore. The images already build for x86 and ARM.
+1. **Server: done.** It has 2 CPUs and 4 GB of memory. It is locked down and runs an empty Kubernetes cluster.
 2. **Let the server download the image.** Make the repository public, then make the `checker` package public in its settings on GitHub. After that, set the repository variable `AUTO_DEPLOY` to `true` (Settings, Secrets and variables, Actions, Variables). From then on, each change to `checker/` on `main` deploys itself.
 3. **Set up the server and the addresses** with [`server/README.md`](../server/README.md). The recommended names are `check.ardisujaya.id` for the tools and `status.ardisujaya.id` for the dashboard.
 4. **Send alerts somewhere.** Add a Telegram or email receiver in `k8s/monitoring/alertmanager.yml`. Keep its token in a Kubernetes Secret, never in Git.

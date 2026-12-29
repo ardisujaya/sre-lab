@@ -3,7 +3,7 @@ datasources:
   - name: Prometheus
     uid: prometheus
     type: prometheus
-    url: http://prometheus:9090
+    url: http://10.43.0.90:9090 # fixed address, so it works when DNS is down
     isDefault: true
     jsonData:
       timeInterval: 15s

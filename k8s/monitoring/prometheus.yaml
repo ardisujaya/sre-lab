@@ -73,6 +73,9 @@ kind: Service
 metadata:
   name: prometheus
 spec:
+  # A fixed address. Grafana and the website use it instead of the name, so we
+  # can still see what is wrong when DNS is the thing that broke.
+  clusterIP: 10.43.0.90
   selector:
     app: prometheus
   ports:

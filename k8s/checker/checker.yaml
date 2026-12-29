@@ -31,8 +31,10 @@ spec:
           image: ghcr.io/ardisujaya/checker
           imagePullPolicy: IfNotPresent
           env:
-            - name: PROMETHEUS_URL
-              value: http://prometheus.monitoring.svc.cluster.local:9090
+            - name: PROMETHEUS_URL # fixed address, so it works when DNS is down
+              value: http://10.43.0.90:9090
+            - name: DISABLED_TOOLS # the networks here hide the routers, so the route would be false
+              value: traceroute
           ports:
             - name: http
               containerPort: 8080

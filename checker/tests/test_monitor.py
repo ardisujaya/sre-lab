@@ -57,6 +57,15 @@ async def test_our_api_failing_is_our_fault():
     assert math.isnan(REGISTRY.get_sample_value("monitor_site_up", {"domain": DOMAIN}))
 
 
+async def test_quick_failures_do_not_make_us_look_fast():
+    timed = "monitor_request_duration_seconds_count"
+    before = value(timed)
+    await run_once(lambda r: httpx.Response(500))
+    assert value(timed) == before
+    await run_once(lambda r: httpx.Response(200, json={"checks": answer()}))
+    assert value(timed) == before + 1
+
+
 async def test_slow_answer(monkeypatch):
     monkeypatch.setattr(monitor, "SLO_SECONDS", 0)
     counted = await run_once(lambda r: httpx.Response(200, json={"checks": answer()}))

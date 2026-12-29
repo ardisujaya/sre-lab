@@ -3,7 +3,7 @@
 **What it means:** too many scheduled checks fail or take longer than 2 seconds. Visitors see "Couldn't check" or wait too long.
 
 1. Open the [dashboard](http://localhost:8080/grafana/d/checker). In "Scheduled checks by result", see whether checks are **failed** or **slow**.
-2. If they are **slow**, "Slowest 5% of each check" shows which check is slow. If "Watched sites: response time" rises for one site only, that site is the cause.
+2. If they are **slow**, "Slowest 5% by check and tool" shows which check is slow. If "Watched sites: response time" rises for one site only, that site is the cause.
 3. If they **failed**, test DNS first. All three checks depend on it:
    ```bash
    kubectl -n kube-system get pods -l k8s-app=kube-dns

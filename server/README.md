@@ -85,5 +85,5 @@ kubectl apply -f ../k8s/argocd/server.yaml
 ## 5. Check it from outside
 
 - https://check.ardisujaya.id opens the site, and https://status.ardisujaya.id opens the dashboard.
-- `nmap -Pn SERVER` shows only port 22.
+- From your own address, only SSH answers on the server. From any other address, nothing does. If the provider shares one address between customers, other open ports can be theirs.
 - 40 quick requests to `/api/check` from one address get some `429` answers, while another connection still works.

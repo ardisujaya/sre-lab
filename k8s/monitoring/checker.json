@@ -65,7 +65,7 @@
     {
       "id": 2,
       "title": "Error budget left",
-      "description": "100% means unused. Below 0 means the target was missed.",
+      "description": "100% means unused. \"Used up\" means the target was missed.",
       "type": "stat",
       "gridPos": {
         "x": 6,
@@ -105,7 +105,20 @@
               }
             ]
           },
-          "decimals": 0
+          "decimals": 0,
+          "mappings": [
+            {
+              "type": "range",
+              "options": {
+                "from": null,
+                "to": 0,
+                "result": {
+                  "text": "Used up",
+                  "color": "red"
+                }
+              }
+            }
+          ]
         },
         "overrides": []
       },
@@ -178,7 +191,7 @@
     {
       "id": 4,
       "title": "Alerts firing",
-      "description": "",
+      "description": "Orange means we can't tell.",
       "type": "stat",
       "gridPos": {
         "x": 18,
@@ -205,15 +218,20 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "orange",
                 "value": null
+              },
+              {
+                "color": "green",
+                "value": 0
               },
               {
                 "color": "red",
                 "value": 1
               }
             ]
-          }
+          },
+          "noValue": "Unknown"
         },
         "overrides": []
       },
@@ -380,7 +398,7 @@
     {
       "id": 7,
       "title": "How long our API takes",
-      "description": "",
+      "description": "Complete answers only. The lines stop when every check fails.",
       "type": "timeseries",
       "gridPos": {
         "x": 0,
@@ -434,8 +452,8 @@
     },
     {
       "id": 8,
-      "title": "Slowest 5% of each check",
-      "description": "Shows which of the three checks is slow.",
+      "title": "Slowest 5% by check and tool",
+      "description": "Shows which check or tool is slow.",
       "type": "timeseries",
       "gridPos": {
         "x": 12,
@@ -479,7 +497,16 @@
         "tooltip": {
           "mode": "multi"
         }
-      }
+      },
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "^tool_(.*)$",
+            "renamePattern": "$1 tool"
+          }
+        }
+      ]
     },
     {
       "id": 9,
@@ -499,7 +526,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "monitor_site_response_seconds",
+          "expr": "max by (domain) (monitor_site_response_seconds)",
           "legendFormat": "{{domain}}",
           "instant": false
         }
@@ -548,7 +575,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "monitor_site_up",
+          "expr": "max by (domain) (monitor_site_up)",
           "legendFormat": "{{domain}}",
           "instant": false
         }
@@ -598,7 +625,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "floor((monitor_site_certificate_expiry_timestamp_seconds - time()) / 86400)",
+          "expr": "floor((max by (domain) (monitor_site_certificate_expiry_timestamp_seconds) - time()) / 86400)",
           "legendFormat": "{{domain}}",
           "instant": true
         }

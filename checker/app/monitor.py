@@ -36,7 +36,7 @@ REQUESTS = Counter(
 )
 REQUEST_SECONDS = Histogram(
     "monitor_request_duration_seconds",
-    "Time our API took to answer a scheduled request.",
+    "Time our API took to give a complete answer.",
     buckets=(0.1, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0, 10.0, 20.0),
 )
 SITE_CHECKS = Counter(
@@ -73,7 +73,6 @@ async def check_once(client: httpx.AsyncClient, domain: str) -> None:
         log.warning("Our API did not answer for %s: %r", domain, exc)
         results = None
     seconds = time.perf_counter() - started
-    REQUEST_SECONDS.observe(seconds)
     record_our_service(results, seconds)
     record_site(domain, results)
 
@@ -81,7 +80,10 @@ async def check_once(client: httpx.AsyncClient, domain: str) -> None:
 def record_our_service(results: dict | None, seconds: float) -> None:
     if results is None or any(r["outcome"] == "error" for r in results.values()):
         REQUESTS.labels("failed").inc()
-    elif seconds > SLO_SECONDS:
+        return  # a quick failure must not make us look fast
+
+    REQUEST_SECONDS.observe(seconds)
+    if seconds > SLO_SECONDS:
         REQUESTS.labels("slow").inc()
     else:
         REQUESTS.labels("good").inc()

@@ -66,6 +66,6 @@ The monitor's `monitor_requests_total{result}` feeds the reliability target. `re
 - **Our own DNS failures are not blamed on the domain.** "Server failure" can come from either side, so we look up a domain that always works. If that fails too, the fault is ours.
 - **The port check has a short fixed list, one port at a time.** Otherwise strangers could scan other people's servers from ours.
 - **WHOIS leaves out the owner's details**, even where a registry shows them.
-- **Ping and traceroute need the network's help.** Some networks drop their packets. Set `DISABLED_TOOLS=ping,traceroute` to hide them there. On a Mac, traceroute only works inside the Linux container.
+- **Ping and traceroute need the network's help.** Some networks drop their packets or hide the routers. Both networks we tried gave false traceroute results, so our cluster hides it with `DISABLED_TOOLS=traceroute`. The code stays, for networks where it works.
 - **The health check doesn't call other servers.** Otherwise someone else's outage would make Kubernetes restart our pods.
 

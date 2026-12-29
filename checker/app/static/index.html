@@ -47,6 +47,7 @@
   .slo b { display: block; font-size: 1.5rem; font-variant-numeric: tabular-nums; }
   .slo span { font-size: .9rem; color: var(--soft); }
   a { color: var(--ok); }
+  @media (max-width: 30rem) { .ask input { flex-basis: 100%; } .ask select, .ask button { flex: 1; } }
 </style>
 </head>
 <body>
@@ -65,7 +66,7 @@
 <p id="nostatus" hidden></p>
 <div id="status" hidden>
   <h2>Sites we watch</h2>
-  <p class="lead">Checked every 30 seconds. Each bar is one hour, and the newest is on the right. Grey means no data yet.</p>
+  <p class="lead">Checked every 30 seconds. Each bar is one hour, and the newest is on the right. Grey means no data. Checks that failed on our side are left out.</p>
   <div id="sites"></div>
   <h2>How reliable this checker is</h2>
   <p class="lead" id="promise"></p>
@@ -106,9 +107,16 @@ function card(title, result) {
   const list = document.createElement("dl");
   const { records = {}, ...rest } = result.details;
   for (const [key, value] of Object.entries({ ...records, ...rest }))
-    list.append(el("dt", LABELS[key] ?? key), el("dd", Array.isArray(value) ? value.join("\n") : value));
+    list.append(el("dt", LABELS[key] ?? key), el("dd", readable(value)));
   section.append(heading, el("p", `${result.message} Took ${result.duration_ms} ms.`), list);
   return section;
+}
+
+// Dates arrive as 2027-03-27T23:42:09+00:00. Show them as 27 March 2027.
+function readable(value) {
+  if (Array.isArray(value)) return value.join("\n");
+  if (!/^\d{4}-\d\d-\d\d[T ]/.test(value) || isNaN(Date.parse(value))) return value;
+  return new Date(value).toLocaleDateString("en-GB", { dateStyle: "long", timeZone: "UTC" });
 }
 
 const chosen = () => new FormData($("form")).get("tool");
@@ -175,7 +183,9 @@ function siteRow(site) {
   hours.setAttribute("role", "img");
   hours.setAttribute("aria-label", `Uptime over 24 hours: ${percent(site.uptime_24h)}`);
   hours.append(...site.hours.map((share, i) => bar(share, 23 - i)));
-  const facts = [`${percent(site.uptime_24h)} uptime in the last 24 hours`];
+  // Don't claim a full day when the history is shorter.
+  const known = site.hours.filter(share => share != null).length;
+  const facts = [known ? `${percent(site.uptime_24h)} uptime over ${known === 1 ? "1 hour" : known + " hours"} with data` : "No uptime data yet"];
   if (site.response_seconds != null) facts.push(`answers in ${Math.round(site.response_seconds * 1000)} ms`);
   if (site.certificate_days != null) facts.push(`certificate has ${site.certificate_days} days left`);
   row.append(top, hours, el("div", facts.join(" · "), "facts"));
