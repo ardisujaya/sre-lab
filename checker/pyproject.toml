@@ -1,0 +1,27 @@
+[project]
+name = "checker"
+version = "0.1.0"
+description = "DNS, SSL and HTTP checks for a domain, with Prometheus metrics"
+requires-python = ">=3.12"
+dependencies = [
+    "certifi>=2026.11.20",
+    "cryptography>=51.0.1",
+    "dnspython>=2.9.2",
+    "fastapi>=0.170.2",
+    "httpx>=0.29.0",
+    "idna>=3.22",
+    "prometheus-client>=0.27.0",
+    "uvicorn>=0.58.0",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+pythonpath = ["."]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "trustme>=1.2.1",
+]

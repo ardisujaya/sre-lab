@@ -1,0 +1,249 @@
+"""The three checks: DNS, SSL and HTTP.
+
+Each check returns a CheckResult with one of three outcomes:
+
+  ok       the check ran and the domain looks healthy
+  problem  the check ran and the domain has a fault (expired cert, no DNS, ...)
+  error    we could not find out, because something on OUR side failed
+
+Keeping "problem" and "error" apart matters for the SLO. If someone types a
+domain with an expired certificate, we did our job. Only "error" is our outage.
+"""
+
+import asyncio
+import errno
+import ipaddress
+import re
+import ssl
+import time
+from dataclasses import asdict, dataclass, field
+from datetime import datetime, timezone
+
+import certifi
+import dns.asyncresolver
+import dns.exception
+import dns.resolver
+import httpx
+import idna
+from cryptography import x509
+
+CONNECT_TIMEOUT = 5.0  # seconds, for each network step
+DNS_TIMEOUT = 3.0
+CERT_WARNING_DAYS = 14
+RECORD_TYPES = ("A", "AAAA", "CNAME", "MX", "NS", "TXT")
+LABEL = re.compile(r"^(?!-)[a-z0-9_-]{1,63}(?<!-)$")
+INTERNAL_SUFFIXES = ("local", "localhost", "internal", "arpa", "onion")
+# Errors that mean this machine has a network problem, not the target.
+OUR_ERRNOS = {errno.ENETUNREACH, errno.ENETDOWN, errno.EADDRNOTAVAIL, errno.EMFILE}
+
+
+@dataclass
+class CheckResult:
+    outcome: str
+    message: str
+    duration_ms: int = 0
+    details: dict = field(default_factory=dict)
+
+    def as_dict(self) -> dict:
+        return asdict(self)
+
+
+class InvalidDomain(ValueError):
+    """The input is not a public domain name we are willing to check."""
+
+
+class TargetProblem(Exception):
+    """The domain has a fault. The checker itself worked."""
+
+
+def normalise_domain(raw: str) -> str:
+    """Turn user input into a plain ASCII domain, or raise InvalidDomain."""
+    text = raw.strip().lower()
+    text = re.sub(r"^https?://", "", text)  # people paste whole URLs
+    text = re.split(r"[/?#]", text, maxsplit=1)[0].rstrip(".")
+    try:
+        domain = idna.encode(text, uts46=True).decode() if not text.isascii() else text
+    except idna.IDNAError as exc:
+        raise InvalidDomain("That is not a valid domain name.") from exc
+
+    labels = domain.split(".")
+    if len(domain) > 253 or not all(LABEL.match(label) for label in labels):
+        raise InvalidDomain("That is not a valid domain name.")
+    if len(labels) < 2 or labels[-1].isdigit():
+        raise InvalidDomain("Enter a full domain, such as example.com.")
+    if labels[-1] in INTERNAL_SUFFIXES:
+        raise InvalidDomain("Internal domain names can't be checked.")
+    return domain
+
+
+def is_public(address: str) -> bool:
+    """Say whether an address is on the public internet.
+
+    Visitors choose which host we connect to. Without this, someone could point
+    a domain at 127.0.0.1 or 169.254.169.254 and use us to reach private
+    services on our own network. That attack is called SSRF.
+    """
+    ip = ipaddress.ip_address(address)
+    if not ip.is_global or ip.is_multicast:
+        return False
+    if ip.version == 6:
+        # Only ordinary IPv6. This drops formats that wrap an IPv4 address.
+        return ip in ipaddress.ip_network("2000::/3") and ip.sixtofour is None
+    return True
+
+
+async def lookup(domain: str, record_type: str) -> list[str]:
+    """Return records of one type. An empty list means there are none."""
+    try:
+        answer = await dns.asyncresolver.resolve(
+            domain + ".", record_type, lifetime=DNS_TIMEOUT
+        )
+    except dns.resolver.NoAnswer:
+        return []
+    except dns.resolver.NXDOMAIN as exc:
+        raise TargetProblem("This domain does not exist in DNS.") from exc
+    except dns.resolver.NoNameservers as exc:
+        raise TargetProblem("The domain's DNS servers returned an error.") from exc
+    return sorted(record.to_text() for record in answer)
+
+
+async def resolve_public_ip(domain: str) -> str:
+    """Pick the address to connect to.
+
+    The SSL and HTTP checks connect to this exact address. If they looked the
+    name up again, the answer could change to a private address in between.
+    """
+    addresses = await lookup(domain, "A") or await lookup(domain, "AAAA")
+    if not addresses:
+        raise TargetProblem("The domain has no A or AAAA record.")
+    if not all(is_public(address) for address in addresses):
+        raise TargetProblem("The domain points to a private address.")
+    return addresses[0]
+
+
+async def check_dns(domain: str) -> CheckResult:
+    answers = await asyncio.gather(*(lookup(domain, t) for t in RECORD_TYPES))
+    records = {t: found for t, found in zip(RECORD_TYPES, answers) if found}
+    if "A" not in records and "AAAA" not in records:
+        return CheckResult(
+            "problem", "The domain has no A or AAAA record.", details={"records": records}
+        )
+    total = sum(len(found) for found in records.values())
+    return CheckResult("ok", f"Found {total} records.", details={"records": records})
+
+
+async def fetch_certificate(
+    ip: str, domain: str, port: int, context: ssl.SSLContext
+) -> x509.Certificate:
+    async with asyncio.timeout(CONNECT_TIMEOUT):
+        _, writer = await asyncio.open_connection(
+            ip, port, ssl=context, server_hostname=domain
+        )
+    try:
+        der = writer.get_extra_info("ssl_object").getpeercert(binary_form=True)
+    finally:
+        writer.transport.abort()  # we have the certificate, no need for a goodbye
+    return x509.load_der_x509_certificate(der)
+
+
+def trusted_context() -> ssl.SSLContext:
+    return ssl.create_default_context(cafile=certifi.where())
+
+
+def untrusted_context() -> ssl.SSLContext:
+    """Accept any certificate, so that we can read the details of a bad one."""
+    context = ssl.create_default_context()
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    return context
+
+
+async def check_ssl(domain: str, port: int = 443) -> CheckResult:
+    ip = await resolve_public_ip(domain)
+    fault = None
+    try:
+        cert = await fetch_certificate(ip, domain, port, trusted_context())
+    except ssl.SSLCertVerificationError as exc:
+        fault = exc.verify_message
+        cert = await fetch_certificate(ip, domain, port, untrusted_context())
+
+    expires = cert.not_valid_after_utc
+    days_left = (expires - datetime.now(timezone.utc)).days
+    details = {
+        "expires": expires.isoformat(),
+        "days_left": days_left,
+        "issuer": cert.issuer.rfc4514_string(),
+    }
+    if fault:
+        return CheckResult("problem", f"Certificate not trusted: {fault}.", details=details)
+    if days_left < CERT_WARNING_DAYS:
+        return CheckResult(
+            "problem", f"Certificate expires in {days_left} days.", details=details
+        )
+    return CheckResult("ok", f"Certificate is valid for {days_left} more days.", details=details)
+
+
+async def check_http(
+    domain: str, https_port: int = 443, http_port: int = 80
+) -> CheckResult:
+    """Ask for the home page. Try HTTPS first, then plain HTTP."""
+    ip = await resolve_public_ip(domain)
+    try:
+        return await request_home_page("https", ip, domain, https_port)
+    except (httpx.ConnectError, httpx.ConnectTimeout):
+        return await request_home_page("http", ip, domain, http_port)
+
+
+async def request_home_page(scheme: str, ip: str, domain: str, port: int) -> CheckResult:
+    host = f"[{ip}]" if ":" in ip else ip
+    # verify=False because the SSL check already reports certificate faults.
+    # Redirects are reported, not followed: they could lead to a private host.
+    # trust_env=False ignores proxy variables, so we connect to the checked IP.
+    async with httpx.AsyncClient(
+        verify=False, follow_redirects=False, trust_env=False, timeout=CONNECT_TIMEOUT
+    ) as client:
+        started = time.perf_counter()
+        async with client.stream(
+            "GET",
+            f"{scheme}://{host}:{port}/",
+            headers={"Host": domain, "User-Agent": "sre-lab-checker/0.1"},
+            extensions={"sni_hostname": domain},
+        ) as response:  # stream: read the headers, never download the page
+            response_ms = round((time.perf_counter() - started) * 1000)
+
+    details = {"scheme": scheme, "status": response.status_code, "response_ms": response_ms}
+    if "location" in response.headers:
+        details["redirects_to"] = response.headers["location"]
+    message = f"Answered with status {response.status_code} over {scheme.upper()}."
+    # A 404 still proves the server is up. A 5xx means it is failing.
+    outcome = "problem" if response.status_code >= 500 else "ok"
+    return CheckResult(outcome, message, details=details)
+
+
+async def run_check(check, domain: str) -> CheckResult:
+    """Run one check, time it, and turn every exception into an outcome."""
+    started = time.perf_counter()
+    try:
+        result = await check(domain)
+    except TargetProblem as exc:
+        result = CheckResult("problem", str(exc))
+    except dns.exception.Timeout:
+        result = CheckResult("error", "Our DNS lookup timed out.")
+    except (TimeoutError, httpx.TimeoutException):
+        result = CheckResult("problem", "The server did not answer in time.")
+    except (OSError, httpx.TransportError) as exc:
+        if find_errno(exc) in OUR_ERRNOS:
+            result = CheckResult("error", "Our network could not reach the server.")
+        else:
+            result = CheckResult("problem", "Could not connect to the server.")
+    result.duration_ms = round((time.perf_counter() - started) * 1000)
+    return result
+
+
+def find_errno(exc: BaseException | None) -> int | None:
+    """httpx wraps the original OSError, so walk back through the causes."""
+    while exc is not None:
+        if isinstance(exc, OSError) and exc.errno:
+            return exc.errno
+        exc = exc.__cause__ or exc.__context__
+    return None

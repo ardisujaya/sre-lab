@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Domain checker</title>
+<style>
+  :root { color-scheme: light dark; --line: light-dark(#d5dad7, #35403b); --soft: light-dark(#59645f, #9caaa3);
+    --ok: light-dark(#19704a, #6fd3a2); --problem: light-dark(#b3261e, #ff9b90); --error: light-dark(#8a5a00, #f0bf62); }
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 44rem; margin: 0 auto; padding: 3rem 1.25rem;
+    background: light-dark(#fafbfa, #151a18); color: light-dark(#18211d, #e6ece9); }
+  h1 { font-size: 1.75rem; margin: 0 0 .25rem; }
+  p { margin: 0; color: var(--soft); }
+  form { display: flex; gap: .5rem; margin: 1.5rem 0; }
+  input, button { font: inherit; padding: .65rem .85rem; border-radius: 6px; border: 1px solid var(--line); }
+  input { flex: 1; min-width: 0; background: light-dark(#fff, #1d2421); color: inherit; }
+  button { background: light-dark(#19704a, #6fd3a2); color: light-dark(#fff, #10201a); font-weight: 600; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: wait; }
+  section { border-top: 1px solid var(--line); padding: 1.25rem 0; }
+  h2 { font-size: 1.05rem; margin: 0; display: flex; justify-content: space-between; }
+  .ok { color: var(--ok); } .problem { color: var(--problem); } .error { color: var(--error); }
+  dl { display: grid; grid-template-columns: 8rem 1fr; gap: .25rem 1rem; margin: .75rem 0 0; font-size: .9rem; }
+  dt { color: var(--soft); }
+  dd { margin: 0; overflow-wrap: anywhere; white-space: pre-line; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<h1>Domain checker</h1>
+<p>See a domain's DNS records, certificate expiry, and whether its site answers.</p>
+<form id="form">
+  <input id="domain" aria-label="Domain" placeholder="example.com" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+  <button id="button">Check</button>
+</form>
+<div id="results" aria-live="polite"></div>
+<script>
+const $ = id => document.getElementById(id);
+const TITLES = { dns: "DNS", ssl: "SSL certificate", http: "HTTP" };
+const OUTCOMES = { ok: "OK", problem: "Problem", error: "Couldn't check" };
+const LABELS = { expires: "Expires", days_left: "Days left", issuer: "Issuer", scheme: "Protocol",
+  status: "Status", response_ms: "Response (ms)", redirects_to: "Redirects to" };
+
+// Always textContent, never innerHTML: DNS records are text a stranger wrote.
+function el(tag, text, className = "") {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  node.className = className;
+  return node;
+}
+
+function card(name, result) {
+  const section = document.createElement("section");
+  const heading = el("h2", TITLES[name]);
+  heading.append(el("span", OUTCOMES[result.outcome], result.outcome));
+  const list = document.createElement("dl");
+  const { records = {}, ...rest } = result.details;
+  for (const [key, value] of Object.entries({ ...records, ...rest }))
+    list.append(el("dt", LABELS[key] ?? key), el("dd", Array.isArray(value) ? value.join("\n") : value));
+  section.append(heading, el("p", `${result.message} Took ${result.duration_ms} ms.`), list);
+  return section;
+}
+
+$("form").addEventListener("submit", async event => {
+  event.preventDefault();
+  $("button").disabled = true;
+  $("results").replaceChildren(el("p", "Checking…"));
+  try {
+    const response = await fetch("/api/check?domain=" + encodeURIComponent($("domain").value));
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.detail);
+    $("results").replaceChildren(...Object.entries(body.checks).map(([name, result]) => card(name, result)));
+  } catch (error) {
+    $("results").replaceChildren(el("p", error.message, "problem"));
+  } finally {
+    $("button").disabled = false;
+  }
+});
+</script>
+</body>
+</html>
