@@ -22,6 +22,20 @@
   dl { display: grid; grid-template-columns: 8rem 1fr; gap: .25rem 1rem; margin: .75rem 0 0; font-size: .9rem; }
   dt { color: var(--soft); }
   dd { margin: 0; overflow-wrap: anywhere; white-space: pre-line; font-variant-numeric: tabular-nums; }
+  h2 + p, .lead { margin-top: .15rem; }
+  #status { margin-top: 2.5rem; }
+  #status > h2 { font-size: 1.25rem; margin-top: 2rem; }
+  #sites { margin-top: .75rem; }
+  .site { border-top: 1px solid var(--line); padding: 1rem 0; }
+  .row { display: flex; justify-content: space-between; gap: 1rem; font-weight: 600; }
+  .facts { font-size: .9rem; color: var(--soft); font-variant-numeric: tabular-nums; }
+  .hours { display: flex; gap: 3px; height: 1.75rem; margin: .6rem 0 .35rem; }
+  .hours i { flex: 1; border-radius: 2px; background: var(--line); }
+  .hours .full { background: var(--ok); } .hours .part { background: var(--error); } .hours .down { background: var(--problem); }
+  .slo { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 1rem; padding: 1rem 0; }
+  .slo b { display: block; font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+  .slo span { font-size: .9rem; color: var(--soft); }
+  a { color: var(--ok); }
 </style>
 </head>
 <body>
@@ -32,6 +46,15 @@
   <button id="button">Check</button>
 </form>
 <div id="results" aria-live="polite"></div>
+<div id="status" hidden>
+  <h2>Sites we watch</h2>
+  <p class="lead">Checked every 30 seconds. Each bar is one hour, and the newest is on the right. Grey means no data yet.</p>
+  <div id="sites"></div>
+  <h2>How reliable this checker is</h2>
+  <p class="lead" id="promise"></p>
+  <div class="slo" id="slo"></div>
+  <p><a href="/grafana/d/checker?kiosk">Open the full dashboard</a></p>
+</div>
 <script>
 const $ = id => document.getElementById(id);
 const TITLES = { dns: "DNS", ssl: "SSL certificate", http: "HTTP" };
@@ -65,6 +88,7 @@ $("form").addEventListener("submit", async event => {
   $("results").replaceChildren(el("p", "Checking…"));
   try {
     const response = await fetch("/api/check?domain=" + encodeURIComponent($("domain").value));
+    if (response.status === 429) throw new Error("Too many checks at once. Wait a few seconds and try again.");
     const body = await response.json();
     if (!response.ok) throw new Error(body.detail);
     $("results").replaceChildren(...Object.entries(body.checks).map(([name, result]) => card(name, result)));
@@ -74,6 +98,52 @@ $("form").addEventListener("submit", async event => {
     $("button").disabled = false;
   }
 });
+
+// Round down, so that 99.99% is never shown as 100%.
+const percent = share => share == null ? "No data" : (Math.floor(share * 10000) / 100) + "%";
+
+function bar(share, hoursAgo) {
+  const node = el("i", "", share == null ? "" : share === 1 ? "full" : share > 0.5 ? "part" : "down");
+  node.title = `${hoursAgo ? hoursAgo + " h ago" : "Last hour"}: ${percent(share)}`;
+  return node;
+}
+
+function siteRow(site) {
+  const row = el("div", "", "site"), top = el("div", "", "row"), hours = el("div", "", "hours");
+  const [label, tone] = site.up == null ? ["Unknown", "error"] : site.up ? ["Up", "ok"] : ["Down", "problem"];
+  top.append(el("span", site.domain), el("span", label, tone));
+  hours.setAttribute("role", "img");
+  hours.setAttribute("aria-label", `Uptime over 24 hours: ${percent(site.uptime_24h)}`);
+  hours.append(...site.hours.map((share, i) => bar(share, 23 - i)));
+  const facts = [`${percent(site.uptime_24h)} uptime in the last 24 hours`];
+  if (site.response_seconds != null) facts.push(`answers in ${Math.round(site.response_seconds * 1000)} ms`);
+  if (site.certificate_days != null) facts.push(`certificate has ${site.certificate_days} days left`);
+  row.append(top, hours, el("div", facts.join(" · "), "facts"));
+  return row;
+}
+
+function figure(value, label, tone = "") {
+  const box = document.createElement("div");
+  box.append(el("b", value, tone), el("span", label));
+  return box;
+}
+
+async function showStatus() {
+  try {
+    const response = await fetch("/api/status");
+    if (!response.ok) return;  // keep the last good numbers, or stay hidden
+    const { sites, slo } = await response.json();
+    $("sites").replaceChildren(...sites.map(siteRow));
+    $("promise").textContent = `Our target: ${percent(slo.target)} of scheduled checks get a complete answer within 2 seconds, over 28 days.`;
+    const left = slo.budget_left;
+    $("slo").replaceChildren(
+      figure(percent(slo.good_share), "met the target so far"),
+      figure(left == null ? "No data" : left < 0 ? "Used up" : Math.floor(left * 100) + "%", left < 0 ? "error budget" : "of the error budget left", left < 0 ? "problem" : ""));
+    $("status").hidden = false;
+  } catch { /* the page still works without the history */ }
+}
+showStatus();
+setInterval(showStatus, 30000);
 </script>
 </body>
 </html>

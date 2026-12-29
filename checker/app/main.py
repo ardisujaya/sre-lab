@@ -9,7 +9,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, Response
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 
-from app import checks
+from app import checks, status
 
 log = logging.getLogger("uvicorn.error")
 
@@ -56,6 +56,15 @@ async def check(domain: str) -> dict:
         "domain": name,
         "checks": {key: result.as_dict() for key, result in zip(ALL_CHECKS, results)},
     }
+
+
+@app.get("/api/status")
+async def site_status() -> dict:
+    """Uptime history of the monitored sites, and how we do against the SLO."""
+    try:
+        return await status.get()
+    except status.StatusUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @app.get("/metrics")
