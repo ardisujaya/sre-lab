@@ -11,6 +11,8 @@
     background: light-dark(#fafbfa, #151a18); color: light-dark(#18211d, #e6ece9); }
   h1 { font-size: 1.75rem; margin: 0 0 .25rem; }
   p { margin: 0; color: var(--soft); }
+  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 1rem; }
+  #nostatus { border-top: 1px solid var(--line); padding-top: 1.25rem; margin-top: 2.5rem; }
   form { margin: 1.5rem 0; }
   .ask { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .6rem; }
   fieldset { border: 0; margin: 0 0 .75rem; padding: 0; display: flex; flex-wrap: wrap; gap: .4rem; }
@@ -47,7 +49,7 @@
 </style>
 </head>
 <body>
-<h1>Domain tools</h1>
+<header><h1>Domain tools</h1><a href="/grafana/d/checker?kiosk">Status dashboard</a></header>
 <p>Find out why a website isn't working. Pick a tool and enter a domain.</p>
 <form id="form">
   <fieldset id="tools"><legend>Tool</legend></fieldset>
@@ -59,6 +61,7 @@
   </div>
 </form>
 <div id="results" aria-live="polite"></div>
+<p id="nostatus" hidden></p>
 <div id="status" hidden>
   <h2>Sites we watch</h2>
   <p class="lead">Checked every 30 seconds. Each bar is one hour, and the newest is on the right. Grey means no data yet.</p>
@@ -66,7 +69,6 @@
   <h2>How reliable this checker is</h2>
   <p class="lead" id="promise"></p>
   <div class="slo" id="slo"></div>
-  <p><a href="/grafana/d/checker?kiosk">Open the full dashboard</a></p>
 </div>
 <script>
 const $ = id => document.getElementById(id);
@@ -188,8 +190,8 @@ function figure(value, label, tone = "") {
 async function showStatus() {
   try {
     const response = await fetch("/api/status");
-    if (!response.ok) return;  // keep the last good numbers, or stay hidden
-    const { sites, slo } = await response.json();
+    const { detail, sites, slo } = await response.json();
+    if (!response.ok) throw new Error(detail);
     $("sites").replaceChildren(...sites.map(siteRow));
     $("promise").textContent = `Our target: ${percent(slo.target)} of scheduled checks get a complete answer within 2 seconds, over 28 days.`;
     const left = slo.budget_left;
@@ -197,7 +199,12 @@ async function showStatus() {
       figure(percent(slo.good_share), "met the target so far"),
       figure(left == null ? "No data" : left < 0 ? "Used up" : Math.floor(left * 100) + "%", left < 0 ? "error budget" : "of the error budget left", left < 0 ? "problem" : ""));
     $("status").hidden = false;
-  } catch { /* the page still works without the history */ }
+    $("nostatus").hidden = true;
+  } catch {  // say so: hiding the section would look like it never existed
+    $("nostatus").textContent = "Uptime history is unavailable right now. The tools above may still work.";
+    $("nostatus").hidden = false;
+    $("status").hidden = true;
+  }
 }
 showStatus();
 setInterval(showStatus, 30000);
