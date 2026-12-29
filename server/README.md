@@ -1,6 +1,6 @@
 # Set up the public server
 
-This turns a new Ubuntu server into a locked-down, one-node Kubernetes cluster.
+This turns a new Ubuntu 24.04 LTS server, from any provider, into a locked-down, one-node Kubernetes cluster.
 
 **What protects it**
 
@@ -13,11 +13,18 @@ This turns a new Ubuntu server into a locked-down, one-node Kubernetes cluster.
 | Changing the dashboard | Grafana is view-only, and nobody can log in |
 | Misusing the network tools | Private addresses are refused in the code and again by the network. Every visitor has a rate limit |
 
-**What has been tested:** the SSH, firewall and update steps, on an Ubuntu 26.04 container. Installing Kubernetes and connecting the tunnel need a real server, so check those carefully the first time.
+**What has been tested:** the SSH, firewall and update steps, on an Ubuntu 24.04 container. Installing Kubernetes and connecting the tunnel need a real server, so check those carefully the first time.
 
 ## 1. Prepare the server
 
-Your SSH key must already be on the server. The playbook stops if it isn't, so that it can't lock you out.
+Rent it with Ubuntu 24.04 LTS, and add your SSH key while ordering if the provider offers that. If it only gives you a password, copy your key over first:
+
+```bash
+ssh-keygen -t ed25519           # only if you have no key yet
+ssh-copy-id root@SERVER
+```
+
+The playbook creates the user `ardi`, lets it in with that key, and then turns off passwords and `root` logins.
 
 ```bash
 brew install ansible
@@ -26,20 +33,20 @@ cp inventory.example.ini inventory.ini   # then fill in the server's address
 ansible-playbook -i inventory.ini playbook.yml
 ```
 
-Before you close your SSH session, open a second one to check that you can still get in.
+Keep your old SSH session open until `ssh ardi@SERVER` works in a second one. Then change `ansible_user` to `ardi` in `inventory.ini`.
 
 ## 2. Use the cluster from your Mac
 
 The Kubernetes API isn't public, so reach it through SSH. Keep this running:
 
 ```bash
-ssh -N -L 16443:127.0.0.1:6443 ubuntu@SERVER
+ssh -N -L 16443:127.0.0.1:6443 ardi@SERVER
 ```
 
 In another terminal, copy the access file. It gives full control of the cluster, so keep it private:
 
 ```bash
-ssh ubuntu@SERVER sudo cat /etc/rancher/k3s/k3s.yaml | sed 's/:6443/:16443/' > ~/.kube/sre-lab-server
+ssh ardi@SERVER sudo cat /etc/rancher/k3s/k3s.yaml | sed 's/:6443/:16443/' > ~/.kube/sre-lab-server
 chmod 600 ~/.kube/sre-lab-server
 export KUBECONFIG=~/.kube/sre-lab-server
 ```
