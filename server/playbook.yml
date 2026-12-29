@@ -118,6 +118,38 @@
           write-kubeconfig-mode: "0600"
       notify: Restart Kubernetes
 
+    - name: Make the folder Kubernetes loads its own files from
+      ansible.builtin.file:
+        path: /var/lib/rancher/k3s/server/manifests
+        state: directory
+        mode: "0700"
+
+    # By default Traefik also gets a port on the server itself, and Kubernetes
+    # accepts that traffic before ufw sees it. The tunnel runs inside the
+    # cluster, so Traefik only needs an address there.
+    - name: Keep Traefik inside the cluster
+      ansible.builtin.copy:
+        dest: /var/lib/rancher/k3s/server/manifests/traefik-config.yaml
+        mode: "0600"
+        content: |
+          apiVersion: helm.cattle.io/v1
+          kind: HelmChartConfig
+          metadata:
+            name: traefik
+            namespace: kube-system
+          spec:
+            valuesContent: |
+              service:
+                spec:
+                  type: ClusterIP
+              providers:
+                kubernetesIngress:
+                  # Argo CD calls an Ingress healthy only once it has an address.
+                  publishedService:
+                    enabled: false
+                  ingressEndpoint:
+                    hostname: traefik.kube-system.svc.cluster.local
+
     - name: Download the Kubernetes installer
       ansible.builtin.get_url:
         url: https://raw.githubusercontent.com/k3s-io/k3s/{{ k3s_version | urlencode }}/install.sh
