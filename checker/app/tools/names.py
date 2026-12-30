@@ -83,11 +83,12 @@ async def propagation(domain: str, record_type: str) -> CheckResult:
         repeated["text"] = "The same answer."
 
     same = known.count(expected)
+    verb = "agree" if own is None else "match the domain's own server"
     if same == len(known):
         outcome, message = "ok", f"All {plural(same, 'resolver')} that answered give the same answer."
     else:
         outcome, message = "info", (
-            f"{same} of {plural(len(known), 'resolver')} give the expected answer. Old answers stay "
+            f"{same} of {plural(len(known), 'resolver')} {verb}. Old answers stay "
             "for a while after a change. Large sites also give each region its own address."
         )
     return CheckResult(outcome, message, details={"findings": findings})
