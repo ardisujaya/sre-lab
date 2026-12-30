@@ -1,8 +1,9 @@
 # Which public address goes where. Everything goes through Traefik, so the
-# rate limit applies to all of it.
+# rate limit applies to all of it. Its address is fixed, so the site stays up when
+# the cluster's DNS is down. server/playbook.yml sets that address.
 ingress:
   - hostname: check.ardisujaya.id
-    service: http://traefik.kube-system.svc.cluster.local
+    service: http://10.43.0.80
   - hostname: status.ardisujaya.id
-    service: http://traefik.kube-system.svc.cluster.local
+    service: http://10.43.0.80
   - service: http_status:404
