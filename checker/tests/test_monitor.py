@@ -54,7 +54,8 @@ async def test_separates_their_faults_from_ours(results, counted):
 
 async def test_our_api_failing_is_our_fault():
     assert await run_once(lambda r: httpx.Response(500)) == {"failed", "unknown"}
-    assert math.isnan(REGISTRY.get_sample_value("monitor_site_up", {"domain": DOMAIN}))
+    for metric in ("monitor_site_up", "monitor_site_response_seconds"):
+        assert math.isnan(REGISTRY.get_sample_value(metric, {"domain": DOMAIN}))
 
 
 async def test_quick_failures_do_not_make_us_look_fast():

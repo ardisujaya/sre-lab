@@ -46,7 +46,7 @@ SITE_UP = Gauge(
     "monitor_site_up", "1: the site answers. 0: it does not. NaN: we could not tell.", ["domain"]
 )
 SITE_RESPONSE = Gauge(
-    "monitor_site_response_seconds", "Time the site took to answer.", ["domain"]
+    "monitor_site_response_seconds", "Time the site took to answer. NaN: it did not, or we could not tell.", ["domain"]
 )
 SITE_CERT_EXPIRY = Gauge(
     "monitor_site_certificate_expiry_timestamp_seconds",
@@ -93,14 +93,14 @@ def record_site(domain: str, results: dict | None) -> None:
     outcome = results["http"]["outcome"] if results else "error"
     if outcome == "error":  # our fault, so it must not count against the site
         SITE_UP.labels(domain).set(math.nan)
+        SITE_RESPONSE.labels(domain).set(math.nan)  # or the graph repeats the last value
         SITE_CHECKS.labels(domain, "unknown").inc()
         return
 
     SITE_UP.labels(domain).set(1 if outcome == "ok" else 0)
     SITE_CHECKS.labels(domain, "up" if outcome == "ok" else "down").inc()
     details = results["http"]["details"]
-    if "response_ms" in details:
-        SITE_RESPONSE.labels(domain).set(details["response_ms"] / 1000)
+    SITE_RESPONSE.labels(domain).set(details.get("response_ms", math.nan) / 1000)
     if "expires" in results["ssl"]["details"]:
         expires = datetime.fromisoformat(results["ssl"]["details"]["expires"])
         SITE_CERT_EXPIRY.labels(domain).set(expires.timestamp())

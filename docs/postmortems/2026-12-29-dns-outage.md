@@ -1,6 +1,6 @@
 # A DNS outage that our monitoring could not see
 
-**Date:** 29 December 2026. **Duration:** 8 minutes. **Status:** the first fixes were tested by repeating the outage. That repeat found more problems, and their fixes have not been through an outage yet.
+**Date:** 29 December 2026. **Duration:** 8 minutes. **Status:** fixed, and proven by repeating the outage twice, the last time on the public server.
 
 This was a planned failure. I turned off DNS inside the cluster to see whether the alerts would tell me. All of it ran on a laptop, before the site was public, so no visitors were affected. Times are UTC.
 
@@ -54,25 +54,41 @@ Prometheus now gets the addresses of pods and of Alertmanager from Kubernetes it
 
 ## What the second test found
 
-| Problem | Fix | Tested in an outage |
+| Problem | Fix | Worked in the third test |
 |---|---|---|
-| Grafana was empty during the outage, because it also found Prometheus by name. So did the page. | Prometheus has a fixed address, and both use it | Not yet |
-| "Alerts firing" showed a green "No data" while two alerts were firing | It is orange and says "Unknown" when it can't tell | Not yet |
-| Our API looked faster during the outage, because quick failures were timed too | Only complete answers are timed | Not yet |
+| Grafana was empty during the outage, because it also found Prometheus by name. So did the page. | Prometheus has a fixed address, and both use it | Yes |
+| "Alerts firing" showed a green "No data" while two alerts were firing | It is orange and says "Unknown" when it can't tell | Not needed, because it had data |
+| Our API looked faster during the outage, because quick failures were timed too | Only complete answers are timed | Partly, see below |
 | The page claimed "100% uptime in the last 24 hours" with about 2 hours of data | It says how much data there is | Not needed |
+
+## The third test, on the public server
+
+While planning it, I found that the Cloudflare tunnel also used DNS to find the website. The next outage would have taken the whole public site down. I gave the website a fixed address first, and by then alerts went to Telegram.
+
+On 30 December, DNS was off for 6 minutes, from 04:36:25 to 04:42:30.
+
+| Measure | Result |
+|---|---|
+| Requests to the public site and dashboard while DNS was off | 374, none failed |
+| `ErrorBudgetBurningFast` fired after | 5 min 8 s |
+| Its Telegram message arrived after another | 31 s, with DNS still off |
+| First good check after the repair | 10 s |
+| `ErrorBudgetBurningFast` cleared after the repair | 4 min 34 s |
+
+The server's Prometheus had only about 45 minutes of history, so an older system could take a different time to fire.
+
+It found two more misleading graphs. Both are fixed, but not tested in an outage:
+
+- "Watched sites: response time" kept drawing the last value. It now stops when we can't measure.
+- "How long our API takes" went on for about 5 minutes with old answers. It now stops after about a minute.
 
 ## Still open
 
-- The fixes marked "Not yet" need a third outage to prove them. The site is public now, so that test has to be planned.
-
-## Done since
-
-- Alerts go to Telegram. A test alert arrived on 30 December. Alertmanager uses the server's DNS instead of the cluster's, so this should also work in an outage like this one.
-- The Cloudflare tunnel found the website by its DNS name. The next outage would have taken the whole public site down. It now uses a fixed address. Nobody had tested this: I found it while planning the third test.
-- GitHub checks the site from outside every 15 minutes, because the alerts run on the same machine as the site.
+- Argo CD can't read GitHub while DNS is down, so a fix could not be deployed through Git during an outage like this. The runbook's commands work directly on the cluster.
+- Everything runs on one machine. If it dies, the alerts die with it. Only a check on GitHub, about every 15 minutes, would notice.
 
 ## What I learned
 
 - **Monitoring must not depend on the thing it watches.** I had tested the alert rules, and they were correct. The path from the data to the alert was not.
 - **Missing data needs its own alert.** `MonitorDown` was the only alert that noticed the first outage while it lasted.
-- **Repeat the test after the fix.** The first fix worked, and the repeat still found four problems.
+- **Repeat the test after the fix.** Each repeat proved the last fixes and still found something new.

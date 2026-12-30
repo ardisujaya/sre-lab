@@ -413,13 +413,13 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.5, sum by (le) (rate(monitor_request_duration_seconds_bucket[5m])))",
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(monitor_request_duration_seconds_bucket[5m]))) and sum(increase(monitor_requests_total{result!=\"failed\"}[1m])) > 0",
           "legendFormat": "half are faster than",
           "instant": false
         },
         {
           "refId": "B",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(monitor_request_duration_seconds_bucket[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(monitor_request_duration_seconds_bucket[5m]))) and sum(increase(monitor_requests_total{result!=\"failed\"}[1m])) > 0",
           "legendFormat": "95% are faster than",
           "instant": false
         }
