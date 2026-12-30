@@ -66,13 +66,27 @@ export KUBECONFIG=~/.kube/sre-lab-server
 
 ## 3. Connect Cloudflare
 
-1. In Cloudflare's Zero Trust dashboard, create a tunnel named `sre-lab` and copy its token.
-2. Add two public hostnames to it, `check.ardisujaya.id` and `status.ardisujaya.id`. Point both to `http://traefik.kube-system.svc.cluster.local:80`.
-3. Save the token in the cluster. It never goes into Git, and this way it stays out of your shell history too:
-   ```bash
-   kubectl create namespace tunnel
-   read -rs TOKEN && printf %s "$TOKEN" | kubectl -n tunnel create secret generic tunnel-token --from-file=token=/dev/stdin; unset TOKEN
-   ```
+On your computer, sign in and choose `ardisujaya.id` in the browser. This saves a certificate that can change the domain's DNS, so keep `~/.cloudflared` private.
+
+```bash
+brew install cloudflared
+cloudflared tunnel login
+```
+
+Create the tunnel and point both addresses to it. [`k8s/server/tunnel.yml`](../k8s/server/tunnel.yml) says where each address goes.
+
+```bash
+cloudflared tunnel create sre-lab
+cloudflared tunnel route dns sre-lab check.ardisujaya.id
+cloudflared tunnel route dns sre-lab status.ardisujaya.id
+```
+
+Save the tunnel's token in the cluster. It never goes into Git, and this way it is never shown either:
+
+```bash
+kubectl create namespace tunnel
+cloudflared tunnel token sre-lab | tr -d '\n' | kubectl -n tunnel create secret generic tunnel-token --from-file=token=/dev/stdin
+```
 
 ## 4. Deploy
 

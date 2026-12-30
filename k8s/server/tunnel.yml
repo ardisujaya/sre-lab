@@ -1,0 +1,8 @@
+# Which public address goes where. Everything goes through Traefik, so the
+# rate limit applies to all of it.
+ingress:
+  - hostname: check.ardisujaya.id
+    service: http://traefik.kube-system.svc.cluster.local
+  - hostname: status.ardisujaya.id
+    service: http://traefik.kube-system.svc.cluster.local
+  - service: http_status:404
