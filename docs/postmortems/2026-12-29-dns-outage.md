@@ -85,7 +85,7 @@ It found two more misleading graphs. Both are fixed, but not tested in an outage
 ## Still open
 
 - Argo CD can't read GitHub while DNS is down, so a fix could not be deployed through Git during an outage like this. The runbook's commands work directly on the cluster.
-- Everything runs on one machine. If it dies, the alerts die with it. Only a check on GitHub, about every 15 minutes, would notice.
+- Everything runs on one machine. If it dies, the alerts die with it. Only a check on GitHub would notice, and GitHub may start it hours late.
 
 ## What I learned
 

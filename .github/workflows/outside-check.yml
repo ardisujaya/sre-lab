@@ -1,7 +1,7 @@
 name: outside check
 
 # If the server dies, its alerts die with it. This looks from the outside.
-# When it fails, GitHub sends an email. GitHub may start it late, so this is a
+# When it fails, GitHub sends an email. GitHub may start it hours late, so this is a
 # safety net and not a way to measure uptime.
 on:
   schedule:
