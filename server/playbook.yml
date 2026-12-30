@@ -161,6 +161,21 @@
                     enabled: false
                   ingressEndpoint:
                     hostname: traefik.kube-system.svc.cluster.local
+          ---
+          # A fixed address for the tunnel, so the site stays up when DNS is down.
+          apiVersion: v1
+          kind: Service
+          metadata:
+            name: traefik-fixed
+            namespace: kube-system
+          spec:
+            clusterIP: 10.43.0.80
+            selector:
+              app.kubernetes.io/name: traefik
+            ports:
+              - name: web
+                port: 80
+                targetPort: web
 
     - name: Download the Kubernetes installer
       ansible.builtin.get_url:

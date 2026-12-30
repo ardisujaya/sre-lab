@@ -34,7 +34,7 @@ spec:
             - name: CHECKER_URL
               value: http://checker.checker.svc.cluster.local
             - name: MONITOR_DOMAINS
-              value: ardisujaya.id,github.com,wikipedia.org,example.com
+              value: ardisujaya.id,chess.com
             - name: MONITOR_INTERVAL_SECONDS
               value: "30"
           ports:
