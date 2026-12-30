@@ -4,6 +4,7 @@ kind: Kustomization
 resources:
   - tunnel.yaml
   - status-address.yaml
+  - https.yaml
 configMapGenerator:
   - name: tunnel-config
     namespace: tunnel

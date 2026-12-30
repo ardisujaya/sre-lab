@@ -1,0 +1,29 @@
+# Send http:// visitors to https://. Cloudflare ends the encryption and talks to
+# us over the tunnel, so only its Cf-Visitor header says what the visitor used.
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: https-only
+  namespace: monitoring
+spec:
+  entryPoints: [web]
+  routes:
+    - kind: Rule
+      match: HeaderRegexp(`Cf-Visitor`, `"scheme":\s*"http"`)
+      priority: 10000 # before every other address
+      middlewares:
+        - name: https-only
+      services:
+        - kind: TraefikService
+          name: noop@internal
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: https-only
+  namespace: monitoring
+spec:
+  redirectRegex:
+    regex: ^https?://([^/]+)/(.*)
+    replacement: https://${1}/${2}
+    permanent: true

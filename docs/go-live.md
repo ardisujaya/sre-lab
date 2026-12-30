@@ -1,8 +1,15 @@
-# Before it goes on the internet
+# After going live
 
-1. **Server: done.** It has 2 CPUs and 4 GB of memory. It is locked down and runs an empty Kubernetes cluster.
-2. **Automatic deploys.** The repository and the `checker` image are public, so the server downloads both by itself. The repository variable `AUTO_DEPLOY=true` lets each change to `checker/` on `main` deploy itself.
-3. **Set up the server and the addresses** with [`server/README.md`](../server/README.md). The recommended names are `check.ardisujaya.id` for the tools and `status.ardisujaya.id` for the dashboard.
-4. **Send alerts somewhere.** Add a Telegram or email receiver in `k8s/monitoring/alertmanager.yml`. Keep its token in a Kubernetes Secret, never in Git.
-5. **Watch it from outside.** If the server dies, the alerts die with it. Use a free outside service to check `https://check.ardisujaya.id/healthz`.
-6. **Set the reliability target again.** The first numbers come from a home internet connection. Collect two weeks on the server, then decide if 99.5% within 2 seconds is right.
+The site went live on 30 December 2026.
+
+1. **Send alerts somewhere.** Add a Telegram or email receiver in `k8s/monitoring/alertmanager.yml`. Keep its token in a Kubernetes Secret, never in Git.
+2. **Watch it from outside.** If the server dies, the alerts die with it. Use a free outside service to check `https://check.ardisujaya.id/healthz`.
+3. **Set the reliability target again.** The first numbers came from a home internet connection. Collect two weeks on the server, then decide if 99.5% within 2 seconds is right.
+
+## Moving to another server
+
+Run [`server/`](../server/README.md) from the start. Everything comes from this repository, except:
+
+- **Secrets:** the SSH key, and the Cloudflare tunnel token.
+- **Your own address** for the SSH rule, in `server/inventory.ini`.
+- **The history in Prometheus.** Without a copy, uptime and the error budget start again.

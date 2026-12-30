@@ -47,6 +47,7 @@
   .slo b { display: block; font-size: 1.5rem; font-variant-numeric: tabular-nums; }
   .slo span { font-size: .9rem; color: var(--soft); }
   a { color: var(--ok); }
+  footer { border-top: 1px solid var(--line); margin-top: 2.5rem; padding-top: 1rem; font-size: .9rem; color: var(--soft); }
   @media (max-width: 30rem) { .ask input { flex-basis: 100%; } .ask select, .ask button { flex: 1; } }
 </style>
 </head>
@@ -72,6 +73,7 @@
   <p class="lead" id="promise"></p>
   <div class="slo" id="slo"></div>
 </div>
+<footer>Run like a production service. See the <a href="https://github.com/ardisujaya/sre-lab">code, runbooks and postmortems</a>.</footer>
 <script>
 const $ = id => document.getElementById(id);
 const TITLES = { dns: "DNS", ssl: "SSL certificate", http: "HTTP" };

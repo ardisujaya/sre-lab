@@ -15,4 +15,4 @@
    - No pods at all: check `kubectl -n argocd get applications`.
 3. If it began with a deploy, revert that commit on `main`. Argo CD goes back to the old version.
 
-**It is fixed when** http://localhost:8080 opens and the alert clears.
+**It is fixed when** https://check.ardisujaya.id opens and the alert clears.

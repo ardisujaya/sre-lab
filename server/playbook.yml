@@ -107,6 +107,17 @@
         state: directory
         mode: "0755"
 
+    # Providers often add their own search domain. Every pod would inherit it,
+    # and here that turned github.com into github.com.com.
+    - name: Give the pods their own DNS servers
+      ansible.builtin.copy:
+        dest: /etc/rancher/k3s/resolv.conf
+        mode: "0644"
+        content: |
+          nameserver 1.1.1.1
+          nameserver 8.8.8.8
+      notify: Restart Kubernetes
+
     - name: Write the Kubernetes settings
       ansible.builtin.copy:
         dest: /etc/rancher/k3s/config.yaml
@@ -116,6 +127,7 @@
           disable: [servicelb]
           secrets-encryption: true
           write-kubeconfig-mode: "0600"
+          resolv-conf: /etc/rancher/k3s/resolv.conf
       notify: Restart Kubernetes
 
     - name: Make the folder Kubernetes loads its own files from
