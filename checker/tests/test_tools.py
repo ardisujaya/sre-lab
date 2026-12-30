@@ -306,3 +306,38 @@ def test_other_tools_want_a_domain(client):
     for path in ("/api/tools/ping", "/api/check"):
         response = client.get(path, params={"domain": "8.8.8.8"})
         assert (response.status_code, "Enter a domain" in response.text) == (400, True)
+
+
+@pytest.mark.parametrize("typed", ["8.8.8.8", "dns.google"])
+def test_ptr(client, monkeypatch, typed):
+    async def lookup(name, record_type):
+        return {("dns.google", "A"): ["8.8.8.8"], ("8.8.8.8.in-addr.arpa", "PTR"): ["dns.google."]}[name, record_type]
+
+    monkeypatch.setattr(checks, "lookup", lookup)
+    result = client.get("/api/tools/dns", params={"domain": typed, "option": "PTR"}).json()["result"]
+    assert result["message"] == "8.8.8.8 points to dns.google."
+    assert result["details"] == {"address": "8.8.8.8", "PTR": ["dns.google."]}
+
+
+@pytest.mark.parametrize(
+    "fault, outcome",
+    [(dns.resolver.NXDOMAIN, "ok"), (dns.resolver.NoAnswer, "ok"), (dns.resolver.LifetimeTimeout, "error")],
+)
+def test_ptr_without_a_name(client, monkeypatch, fault, outcome):
+    async def resolve(name, record_type):
+        raise fault
+
+    monkeypatch.setattr(checks, "resolve", resolve)
+    result = client.get("/api/tools/dns", params={"domain": "8.8.8.8", "option": "PTR"}).json()["result"]
+    assert result["outcome"] == outcome
+    assert outcome == "error" or result["message"] == "8.8.8.8 has no PTR record."
+
+
+def test_ptr_and_addresses_we_refuse(client, monkeypatch):
+    async def forbidden(name, record_type):
+        raise AssertionError("asked DNS")
+
+    monkeypatch.setattr(checks, "resolve", forbidden)
+    ask = lambda domain, option: client.get("/api/tools/dns", params={"domain": domain, "option": option})
+    assert "private address" in ask("10.43.0.90", "PTR").json()["result"]["message"]
+    assert ask("8.8.8.8", "A").status_code == 400

@@ -82,7 +82,7 @@ const $ = id => document.getElementById(id);
 const TITLES = { dns: "DNS", ssl: "SSL certificate", http: "HTTP" };
 const TOOLS = {
   check: ["Full check", "Checks DNS, the SSL certificate and the website together."],
-  dns: ["DNS lookup", "Shows one type of DNS record."],
+  dns: ["DNS lookup", "Shows one type of DNS record. PTR finds the name of an IP address."],
   ping: ["Ping", "Sends 4 small packets and times the answers."],
   traceroute: ["Traceroute", "Lists the routers between this server and the domain."],
   port: ["Port check", "Tries to connect to one port of a domain or IP address. Pick a common port, or enter your own."],
@@ -129,6 +129,9 @@ const chosen = () => new FormData($("form")).get("tool");
 const OTHER = "other";
 function showPort() {
   const other = !$("option").hidden && $("option").value === OTHER;
+  const address = chosen() === "port" || (chosen() === "dns" && $("option").value === "PTR");
+  $("domain").placeholder = address ? "example.com or 8.8.8.8" : "example.com";
+  $("domain").setAttribute("aria-label", address ? "Domain or IP address" : "Domain");
   $("port").hidden = $("port").disabled = !other;  // disabled, or the form would insist on it
   return other;
 }
@@ -137,8 +140,6 @@ $("option").addEventListener("change", () => { if (showPort()) $("port").focus()
 function chooseTool() {
   const tool = chosen(), choices = options[tool] ?? [];
   $("about").textContent = TOOLS[tool][1];
-  $("domain").placeholder = tool === "port" ? "example.com or 8.8.8.8" : "example.com";
-  $("domain").setAttribute("aria-label", tool === "port" ? "Domain or IP address" : "Domain");
   $("option").hidden = !choices.length;
   $("option").setAttribute("aria-label", tool === "port" ? "Port" : "Record type");
   $("option").replaceChildren(...choices.map(choice => new Option(choice)));

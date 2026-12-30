@@ -13,13 +13,14 @@ import dns.asyncresolver
 import dns.exception
 import dns.flags
 import dns.resolver
+import dns.reversename
 import httpx
 from publicsuffixlist import PublicSuffixList
 
 from app import checks, icmp
 from app.checks import CheckResult, TargetProblem
 
-DNS_TYPES = ("A", "AAAA", "CNAME", "MX", "NS", "TXT", "SOA", "CAA")
+DNS_TYPES = ("A", "AAAA", "CNAME", "MX", "NS", "TXT", "SOA", "CAA", "PTR")
 # The common ports, by name. A visitor may also type one other port.
 PORTS = {
     "22": "SSH",
@@ -47,6 +48,8 @@ async def ipv4_of(domain: str) -> str:
 
 
 async def dns_lookup(domain: str, record_type: str) -> CheckResult:
+    if record_type == "PTR":
+        return await reverse_lookup(domain)
     records = await checks.lookup(domain, record_type)
     if not records:
         return CheckResult("ok", f"The domain has no {record_type} records.")
@@ -54,6 +57,21 @@ async def dns_lookup(domain: str, record_type: str) -> CheckResult:
     return CheckResult(
         "ok", f"Found {len(records)} {record_type} {noun}.", details={record_type: records}
     )
+
+
+async def reverse_lookup(target: str) -> CheckResult:
+    """Find the name of an IP address. For a domain, use the domain's address."""
+    ip = await checks.resolve_public_ip(target)
+    question = dns.reversename.from_address(ip).to_text(omit_final_dot=True)
+    try:
+        names = await checks.lookup(question, "PTR")
+    except TargetProblem as exc:
+        if not isinstance(exc.__cause__, dns.resolver.NXDOMAIN):
+            raise
+        names = []
+    if not names:
+        return CheckResult("ok", f"{ip} has no PTR record.", details={"address": ip})
+    return CheckResult("ok", f"{ip} points to {names[0].rstrip('.')}.", details={"address": ip, "PTR": names})
 
 
 async def ping(domain: str, _option: str) -> CheckResult:
