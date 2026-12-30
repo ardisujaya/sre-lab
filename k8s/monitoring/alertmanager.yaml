@@ -13,6 +13,7 @@ spec:
         app: alertmanager
     spec:
       automountServiceAccountToken: false
+      dnsPolicy: Default # the server's DNS, so alerts still go out when the cluster's DNS is down
       securityContext:
         runAsNonRoot: true
         runAsUser: 65534
@@ -47,12 +48,17 @@ spec:
           volumeMounts:
             - {name: config, mountPath: /etc/alertmanager}
             - {name: data, mountPath: /alertmanager}
+            - {name: telegram, mountPath: /etc/telegram, readOnly: true}
       volumes:
         - name: config
           configMap:
             name: alertmanager-config
         - name: data
           emptyDir: {}
+        - name: telegram
+          secret:
+            secretName: telegram
+            optional: true # start without it, for example on a laptop
 ---
 apiVersion: v1
 kind: Service

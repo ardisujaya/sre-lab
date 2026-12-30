@@ -96,7 +96,15 @@ Follow [`k8s/README.md`](../k8s/README.md) from "Install Argo CD", then turn on 
 kubectl apply -f ../k8s/argocd/server.yaml
 ```
 
-## 5. Check it from outside
+## 5. Send alerts to Telegram
+
+Make a bot with [@BotFather](https://t.me/BotFather), open its chat, and press Start. Then run this on your computer. It asks for the bot's token without showing it, saves it in the cluster, and sends you a test message:
+
+```bash
+./telegram.sh
+```
+
+## 6. Check it from outside
 
 - https://check.ardisujaya.id opens the site, and https://status.ardisujaya.id opens the dashboard.
 - From your own address, only SSH answers on the server. From any other address, nothing does. If the provider shares one address between customers, other open ports can be theirs.

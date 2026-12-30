@@ -1,13 +1,21 @@
-# Alerts are grouped and shown here, but not sent anywhere yet.
-# To send them, add a receiver such as Telegram or email, with its token in a
-# Kubernetes Secret. Never put the token in this file.
+# Alerts go to a Telegram bot. Its token and the chat are in a Kubernetes Secret,
+# saved by server/telegram.sh. Never put them in this file: it is public.
 route:
-  receiver: nowhere
+  receiver: telegram
   group_by: [alertname]
   group_wait: 30s
   repeat_interval: 4h
 receivers:
-  - name: nowhere
+  - name: telegram
+    telegram_configs:
+      - bot_token_file: /etc/telegram/token
+        chat_id_file: /etc/telegram/chat
+        message: |-
+          {{ if eq .Status "firing" }}🔴 <b>{{ .CommonLabels.alertname }}</b>{{ else }}✅ <b>{{ .CommonLabels.alertname }}</b> is over{{ end }}
+          {{ range .Alerts }}
+          {{ .Annotations.summary }}{{ end }}
+
+          <a href="{{ .CommonAnnotations.runbook_url }}">What to do</a> · <a href="https://status.ardisujaya.id">Dashboard</a>
 inhibit_rules:
   # If nothing is running, one alert is enough.
   - source_matchers: [alertname = CheckerDown]

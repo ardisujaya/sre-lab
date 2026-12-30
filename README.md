@@ -19,7 +19,7 @@ flowchart LR
   prometheus -- reads metrics --> monitor
   checker -- uptime history --> prometheus
   grafana --> prometheus
-  prometheus -- alerts --> alertmanager[Alertmanager]
+  prometheus -- alerts --> alertmanager[Alertmanager] --> telegram([Telegram])
   github[GitHub] -- Argo CD --> cluster{{Kubernetes cluster}}
 ```
 
@@ -45,4 +45,4 @@ flowchart LR
 ## What it can't do yet
 
 - The cluster has one machine. It survives losing a copy of the checker, but not losing the machine.
-- Alerts are visible in Alertmanager, but nobody gets a message yet.
+- Alerts go to Telegram from the same machine. If it dies, no alert is sent, so it still needs a check from outside.
