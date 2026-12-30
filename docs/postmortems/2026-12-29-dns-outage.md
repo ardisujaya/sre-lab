@@ -1,6 +1,6 @@
 # A DNS outage that our monitoring could not see
 
-**Date:** 29 December 2026. **Duration:** 8 minutes. **Status:** the fixes below were tested by repeating the outage, and that repeat found four more problems.
+**Date:** 29 December 2026. **Duration:** 8 minutes. **Status:** the first fixes were tested by repeating the outage. That repeat found more problems, and their fixes have not been through an outage yet.
 
 This was a planned failure. I turned off DNS inside the cluster to see whether the alerts would tell me. All of it ran on a laptop, before the site was public, so no visitors were affected. Times are UTC.
 
@@ -63,8 +63,13 @@ Prometheus now gets the addresses of pods and of Alertmanager from Kubernetes it
 
 ## Still open
 
-- Alertmanager receives the alerts but does not send them to anyone yet.
-- Everything runs on one machine. If it dies, the alerts die with it, so this needs a check from outside.
+- The fixes marked "Not yet" need a third outage to prove them. The site is public now, so that test has to be planned.
+
+## Done since
+
+- Alerts go to Telegram. A test alert arrived on 30 December. Alertmanager uses the server's DNS instead of the cluster's, so this should also work in an outage like this one.
+- The Cloudflare tunnel found the website by its DNS name. The next outage would have taken the whole public site down. It now uses a fixed address. Nobody had tested this: I found it while planning the third test.
+- GitHub checks the site from outside every 15 minutes, because the alerts run on the same machine as the site.
 
 ## What I learned
 

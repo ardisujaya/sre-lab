@@ -45,4 +45,4 @@ flowchart LR
 ## What it can't do yet
 
 - The cluster has one machine. It survives losing a copy of the checker, but not losing the machine.
-- Alerts go to Telegram from the same machine. If it dies, no alert is sent, so it still needs a check from outside.
+- Alerts go to Telegram from the same machine. If it dies, only [a check on GitHub](.github/workflows/outside-check.yml) notices, and that can take 15 minutes or more.

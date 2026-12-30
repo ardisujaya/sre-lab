@@ -1,0 +1,27 @@
+name: outside check
+
+# If the server dies, its alerts die with it. This looks from the outside.
+# When it fails, GitHub sends an email. GitHub may start it late, so this is a
+# safety net and not a way to measure uptime.
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/outside-check.yml]
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Open the website and the dashboard
+        run: |
+          # Try for 5 minutes, because a planned restart takes a few.
+          for url in https://check.ardisujaya.id/healthz https://status.ardisujaya.id/grafana/api/health; do
+            curl --fail --silent --show-error --output /dev/null --max-time 10 \
+              --retry 10 --retry-delay 30 --retry-all-errors --retry-max-time 300 \
+              --write-out "$url answered %{http_code} in %{time_total}s\n" "$url"
+          done

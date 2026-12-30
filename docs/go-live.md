@@ -2,7 +2,7 @@
 
 The site went live on 30 December 2026.
 
-1. **Watch it from outside.** If the server dies, the alerts die with it. Use a free outside service to check `https://check.ardisujaya.id/healthz`.
+1. **Repeat the DNS outage** on the server, at a planned time. It proves the last fixes in the [postmortem](postmortems/2026-12-29-dns-outage.md).
 2. **Set the reliability target again.** The first numbers came from a home internet connection. Collect two weeks on the server, then decide if 99.5% within 2 seconds is right.
 
 ## Moving to another server
