@@ -41,6 +41,11 @@ spec:
           ports:
             - name: metrics
               containerPort: 2000
+          readinessProbe: # keep the old copy until the new one is connected
+            httpGet:
+              path: /ready
+              port: metrics
+            periodSeconds: 2
           livenessProbe:
             httpGet:
               path: /ready
