@@ -51,6 +51,8 @@ async def measured(name: str, check, domain: str) -> checks.CheckResult:
 
 
 def valid_domain(raw: str) -> str:
+    if checks.parse_address(raw):
+        raise HTTPException(status_code=400, detail="Enter a domain. Only the port check takes an IP address.")
     try:
         return checks.normalise_domain(raw)
     except checks.InvalidDomain as exc:
@@ -85,7 +87,7 @@ async def use_tool(tool: str, domain: str, option: str = "") -> dict:
             raise HTTPException(status_code=400, detail="Enter one port from 1 to 65535.")
     elif options and option not in options:
         raise HTTPException(status_code=400, detail="Choose one of: " + ", ".join(options) + ".")
-    name = valid_domain(domain)
+    name = (tool == "port" and checks.parse_address(domain)) or valid_domain(domain)
     result = await measured(f"tool_{tool}", lambda d: function(d, option), name)
     return {"domain": name, "result": result.as_dict()}
 

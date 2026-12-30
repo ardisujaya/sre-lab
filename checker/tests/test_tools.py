@@ -209,3 +209,63 @@ async def test_any_single_port(public_ip, monkeypatch):
     response = TestClient(main.app).get(f"/api/tools/port?domain={DOMAIN}&option=8443")
     assert response.json()["result"]["message"] == "Port 8443 is closed."
     assert asked == [8443]
+
+
+@pytest.mark.parametrize(
+    "typed, connects_to",
+    [("8.8.8.8", "8.8.8.8"), ("[2606:4700:4700:0::1111]", "2606:4700:4700::1111")],
+)
+def test_port_check_of_an_address(client, monkeypatch, typed, connects_to):
+    asked = []
+
+    async def connect(ip, port):
+        asked.append(ip)
+        raise ConnectionRefusedError
+
+    monkeypatch.setattr(tools.asyncio, "open_connection", connect)
+    response = client.get("/api/tools/port", params={"domain": typed, "option": "443"})
+    assert response.json()["domain"] == connects_to
+    assert asked == [connects_to]
+
+
+@pytest.mark.parametrize(
+    "typed",
+    [
+        "127.0.0.1",
+        "10.43.0.90",
+        "10.10.0.226",
+        "169.254.169.254",
+        "100.64.0.1",
+        "0.0.0.0",
+        "255.255.255.255",
+        "::1",
+        "[::]",
+        "fd00::1",
+        "fe80::1",
+        "::ffff:10.0.0.5",  # IPv4 addresses wrapped in IPv6
+        "64:ff9b::a00:5",
+        "2002:a00:5::",
+        # Other spellings of 127.0.0.1, and an address tied to a network card.
+        "127.1",
+        "2130706433",
+        "0x7f000001",
+        "0177.0.0.1",
+        "127.0.0.1.",
+        "fe80::1%eth0",
+        "2606:4700::1%eth0",
+    ],
+)
+def test_port_check_never_connects_to_a_private_address(client, monkeypatch, typed):
+    def forbidden(*args, **options):
+        raise AssertionError("tried to connect")
+
+    monkeypatch.setattr(tools.asyncio, "open_connection", forbidden)
+    response = client.get("/api/tools/port", params={"domain": typed, "option": "443"})
+    refused = response.status_code == 400
+    assert refused or response.json()["result"]["message"].startswith("That is a private address")
+
+
+def test_other_tools_want_a_domain(client):
+    for path in ("/api/tools/ping", "/api/check"):
+        response = client.get(path, params={"domain": "8.8.8.8"})
+        assert (response.status_code, "Enter a domain" in response.text) == (400, True)

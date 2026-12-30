@@ -84,6 +84,19 @@ def normalise_domain(raw: str) -> str:
     return domain
 
 
+def parse_address(raw: str) -> str | None:
+    """Return a typed IP address in its normal form, or None if it isn't one.
+
+    ipaddress is strict. It refuses other spellings of an IPv4 address, such as
+    127.1 or 0177.0.0.1, which some programs read as a private address.
+    """
+    try:
+        ip = ipaddress.ip_address(raw.strip().removeprefix("[").removesuffix("]"))
+    except ValueError:
+        return None
+    return None if getattr(ip, "scope_id", None) else str(ip)
+
+
 def is_public(address: str) -> bool:
     """Say whether an address is on the public internet.
 
@@ -137,7 +150,12 @@ async def resolve_public_ip(domain: str) -> str:
 
     The SSL and HTTP checks connect to this exact address. If they looked the
     name up again, the answer could change to a private address in between.
+    The port check may also get an address instead of a domain.
     """
+    if parse_address(domain):
+        if not is_public(domain):
+            raise TargetProblem("That is a private address, so we don't connect to it.")
+        return domain
     addresses = await lookup(domain, "A") or await lookup(domain, "AAAA")
     if not addresses:
         raise TargetProblem("The domain has no A or AAAA record.")

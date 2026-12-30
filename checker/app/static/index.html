@@ -85,7 +85,7 @@ const TOOLS = {
   dns: ["DNS lookup", "Shows one type of DNS record."],
   ping: ["Ping", "Sends 4 small packets and times the answers."],
   traceroute: ["Traceroute", "Lists the routers between this server and the domain."],
-  port: ["Port check", "Tries to connect to one port. Pick a common one, or enter your own."],
+  port: ["Port check", "Tries to connect to one port of a domain or IP address. Pick a common port, or enter your own."],
   headers: ["HTTP headers", "Shows what the web server sends before the page."],
   whois: ["WHOIS", "Shows who the domain is registered with, and until when."],
 };
@@ -137,6 +137,8 @@ $("option").addEventListener("change", () => { if (showPort()) $("port").focus()
 function chooseTool() {
   const tool = chosen(), choices = options[tool] ?? [];
   $("about").textContent = TOOLS[tool][1];
+  $("domain").placeholder = tool === "port" ? "example.com or 8.8.8.8" : "example.com";
+  $("domain").setAttribute("aria-label", tool === "port" ? "Domain or IP address" : "Domain");
   $("option").hidden = !choices.length;
   $("option").setAttribute("aria-label", tool === "port" ? "Port" : "Record type");
   $("option").replaceChildren(...choices.map(choice => new Option(choice)));
