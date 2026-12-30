@@ -1,0 +1,134 @@
+/* Atkinson Hyperlegible keeps 0 and O, and 1, l and I apart. That matters in addresses. */
+@font-face { font-family: "Atkinson"; src: url("atkinson.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
+
+:root {
+  color-scheme: light dark;
+  --ink: light-dark(#1a2238, #e8ebf4);
+  --quiet: light-dark(#5a6278, #a3abc0);
+  --paper: light-dark(#fcfcfd, #131828);
+  --line: light-dark(#d9dce5, #323a52);
+  --cable: #ffcf3f;                          /* yellow, like the jacket of a fibre cable */
+  --desk: light-dark(#ffcf3f, #1d2540);
+  --desk-ink: light-dark(#1a2238, #f3f4f9);
+  --desk-quiet: light-dark(#4a4120, #b4bbd0);
+  --field: light-dark(#ffffff, #131828);
+  --action: light-dark(#1a2238, #ffcf3f);
+  --on-action: light-dark(#ffffff, #1a2238);
+  --ok: light-dark(#0b7547, #6fd3a2);
+  --problem: light-dark(#b8261b, #ff9b90);
+  --error: light-dark(#8a5a00, #f0bf62);
+  --info: light-dark(#5a6278, #a3abc0);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; font: 1.0625rem/1.5 "Atkinson", system-ui, sans-serif; background: var(--paper); color: var(--ink); }
+h1, h2, h3, p, dl, dd, ol, ul { margin: 0; padding: 0; }
+ol, ul { list-style: none; }
+h2, h3 { line-height: 1.25; text-wrap: balance; }
+a { color: inherit; text-underline-offset: .2em; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.page { max-width: 66rem; margin-inline: auto; padding-inline: 1.25rem; }
+.unseen { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+
+/* The desk: pick a tool, then type */
+.desk { background: var(--desk); color: var(--desk-ink); padding-block: 1.25rem 2rem; border-bottom: .375rem solid var(--cable); }
+.desk :focus-visible { outline-color: var(--desk-ink); }
+.top { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+h1 { font-size: 1.125rem; font-weight: 700; }
+#panel { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 1.5rem; margin: 1.5rem 0 1.75rem; min-height: 14.25rem; }
+#panel h2 { font-size: .9375rem; font-weight: 400; color: var(--desk-quiet); margin-bottom: .25rem; }
+#panel a { display: block; width: fit-content; margin-left: -.625rem; padding: .25rem .625rem; border-radius: .375rem; font-weight: 600; text-decoration: none; }
+#panel a:hover { text-decoration: underline; }
+#panel a[aria-current] { background: var(--action); color: var(--on-action); }
+#menu { display: none; }
+
+#title { font-size: 1.75rem; font-weight: 750; letter-spacing: -.01em; }
+#about { color: var(--desk-quiet); max-width: 80ch; }
+#ask { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
+#ask > * { font: inherit; min-height: 3.25rem; padding: .5rem 1rem; border: 2px solid var(--action); border-radius: .375rem; background: var(--field); color: var(--ink); }
+#ask #target { flex: 1 1 16rem; min-width: 0; font-size: 1.25rem; }
+#ask #target::placeholder { color: var(--quiet); }
+#ask #port { width: 7.5rem; }
+#ask button { background: var(--action); color: var(--on-action); font-weight: 700; padding-inline: 2rem; cursor: pointer; }
+
+/* Results */
+main { padding-block: 2rem 1rem; }
+#results { min-height: 6rem; }
+.verdict { display: grid; grid-template-columns: auto 1fr; gap: 0 .75rem; align-items: start; }
+.verdict h3 { font-size: 1.375rem; font-weight: 650; overflow-wrap: anywhere; }
+.verdict .why { grid-column: 2; max-width: 72ch; }
+.verdict .time { grid-column: 2; color: var(--quiet); }
+.mark { flex: none; display: inline-grid; place-items: center; width: 1.625rem; height: 1.625rem; border-radius: 50%; font-size: 1rem; font-weight: 800; line-height: 1; color: var(--paper); background: var(--info); }
+.mark.ok { background: var(--ok); } .mark.problem { background: var(--problem); } .mark.error { background: var(--error); }
+.message { color: var(--problem); font-weight: 600; }
+
+.facts { display: grid; grid-template-columns: minmax(8rem, 12rem) 1fr; gap: .5rem 1.5rem; margin-top: 1.25rem; }
+.facts dt { color: var(--quiet); }
+.facts dd { overflow-wrap: anywhere; white-space: pre-line; font-variant-numeric: tabular-nums; }
+
+.findings { margin-top: 1.25rem; border-top: 1px solid var(--line); }
+.findings li { display: grid; grid-template-columns: auto minmax(8rem, 15rem) 1fr; gap: .25rem 1rem; padding: .75rem 0; border-bottom: 1px solid var(--line); }
+.findings b { font-weight: 650; }
+.findings > li > span:last-child { overflow-wrap: anywhere; white-space: pre-line; }
+
+/* Things that happen one after the other hang on one cable */
+.cable { position: relative; }
+.cable > li { position: relative; padding: 0 0 2rem 2.75rem; }
+.cable > li::before { content: ""; position: absolute; left: .625rem; top: .8rem; bottom: -.8rem; width: .375rem; background: var(--cable); }
+.cable > li:last-child { padding-bottom: 0; }
+.cable > li:last-child::before { display: none; }
+.cable > li > .mark, .cable > li > .verdict > .mark { position: absolute; left: 0; top: .05rem; }
+.cable .verdict { display: block; }
+.cable .stage { color: var(--quiet); font-weight: 400; }
+.cable .url { font-weight: 650; overflow-wrap: anywhere; }
+.cable .more { display: inline-block; margin-top: .75rem; }
+.block { margin-top: 1.75rem; }
+.block > h4 { margin: 0 0 .75rem; font-size: 1.0625rem; font-weight: 650; }
+
+.timeline { display: flex; gap: 2px; height: 1rem; margin: .5rem 0; }
+.timeline i { min-width: 3px; }
+.dns_ms { background: #0072b2; } .connect_ms { background: #e69f00; } .tls_ms { background: #009e73; } .first_byte_ms { background: #cc79a7; }
+.parts { display: flex; flex-wrap: wrap; gap: .125rem 1.25rem; font-variant-numeric: tabular-nums; }
+.parts li { display: flex; align-items: center; gap: .4rem; }
+.parts i { width: .75rem; height: .75rem; border-radius: 2px; }
+
+.waiting { color: var(--quiet); }
+.waiting::before { content: ""; display: block; height: .375rem; width: 6rem; margin-bottom: 1rem; background: var(--cable); animation: signal 1s ease-in-out infinite alternate; }
+@keyframes signal { to { width: 14rem; } }
+@media (prefers-reduced-motion: reduce) { .waiting::before { animation: none; } }
+
+/* The sites we watch, and our own promise */
+#status { margin-top: 2.5rem; padding-top: 2rem; border-top: 1px solid var(--line); }
+#status > h2 { font-size: 1.375rem; }
+#status > p, #nostatus, footer { color: var(--quiet); max-width: 72ch; }
+#sites { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: 1.5rem 3rem; margin: 1.25rem 0 2.5rem; }
+.row { display: flex; justify-content: space-between; gap: 1rem; font-weight: 650; }
+.row small { font-size: 1em; font-weight: 400; color: var(--quiet); }
+.row .ok { color: var(--ok); } .row .problem { color: var(--problem); } .row .error { color: var(--error); }
+.hours { display: flex; gap: 3px; height: 1.75rem; margin: .5rem 0; }
+.hours i { flex: 1; border-radius: 2px; background: var(--line); }
+.hours .full { background: var(--ok); } .hours .part { background: var(--error); } .hours .down { background: var(--problem); }
+.uptime { color: var(--quiet); font-variant-numeric: tabular-nums; }
+#slo { display: flex; flex-wrap: wrap; gap: .25rem 2.5rem; margin-top: 1rem; font-variant-numeric: tabular-nums; }
+#slo b { font-size: 1.375rem; } #slo .problem { color: var(--problem); }
+footer { padding-block: 2rem 3rem; }
+footer.page { max-width: 66rem; }
+
+@media (max-width: 46rem) {
+  .desk { padding-block: 1rem 1.5rem; }
+  #menu { display: flex; justify-content: space-between; align-items: center; gap: 1rem; width: 100%; min-height: 3.25rem; margin-top: 1rem; padding: .5rem 1rem;
+    font: inherit; font-weight: 700; color: var(--desk-ink); background: none; border: 2px solid var(--desk-ink); border-radius: .375rem; cursor: pointer; }
+  #menu .hint { font-weight: 400; text-decoration: underline; text-underline-offset: .2em; }
+  #panel { display: none; min-height: 0; grid-template-columns: 1fr 1fr; gap: 1.25rem; margin: 1.25rem 0 0; }
+  #menu[aria-expanded="true"] + #panel { display: grid; }
+  #panel a { padding-block: .5rem; }
+  #title { position: absolute; clip-path: inset(50%); }  /* the menu button already says it */
+  #about { margin-top: .75rem; }
+  #ask #target { flex-basis: 100%; }
+  #ask select, #ask button { flex: 1; }
+  .facts { grid-template-columns: 1fr; gap: 0; }
+  .facts dd { margin-bottom: .75rem; }
+  .findings li { grid-template-columns: auto 1fr; }
+  .findings > li > span:last-child { grid-column: 2; }
+}

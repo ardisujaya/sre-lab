@@ -2,7 +2,7 @@
 name = "checker"
 version = "0.1.0"
 description = "DNS, SSL and HTTP checks for a domain, with Prometheus metrics"
-requires-python = ">=3.12"
+requires-python = ">=3.13"
 dependencies = [
     "certifi>=2026.11.20",
     "cryptography>=51.0.1",

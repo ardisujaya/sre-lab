@@ -1,21 +1,18 @@
 """Tests for the single tools. Network answers are faked."""
 
+import socket
+
 import dns.flags
 import dns.resolver
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app import checks, icmp, main, tools
+from app import checks, icmp, main
+from app.tools import network, registry as whois_tools
 
 DOMAIN = "www.example.co.uk"
 BAD_SIGNATURE = "Signed, but the signature is wrong. Many visitors can't open this domain."
-
-
-@pytest.fixture
-def client():
-    with TestClient(main.app) as test_client:
-        yield test_client
 
 
 @pytest.fixture
@@ -33,18 +30,20 @@ def fake_probe(monkeypatch, answers):
     )
 
 
-@pytest.mark.parametrize("tool", ["ping", "traceroute", "port", "headers"])
-def test_no_tool_reaches_a_private_address(client, monkeypatch, tool):
-    async def lookup(domain, record_type):
-        return ["10.0.0.5"] if record_type == "A" else []
+CONNECTING = ["redirects", "ssl", "headers", "security", "http", "blocklist", "ping", "traceroute", "port", "owner"]
+
+
+@pytest.mark.parametrize("tool", CONNECTING)
+def test_no_tool_reaches_a_private_address(client, monkeypatch, records, tool):
+    records[DOMAIN, "A"] = ["10.0.0.5"]
 
     def forbidden(*args, **options):
         raise AssertionError("tried to connect")
 
-    monkeypatch.setattr(checks, "lookup", lookup)
     monkeypatch.setattr(icmp, "probe", forbidden)
-    monkeypatch.setattr(tools.asyncio, "open_connection", forbidden)
-    monkeypatch.setattr(checks, "request_home_page", forbidden)
+    monkeypatch.setattr(socket, "socket", forbidden)
+    monkeypatch.setattr(network.asyncio, "open_connection", forbidden)
+    monkeypatch.setattr(checks, "fetch_headers", forbidden)
     response = client.get(f"/api/tools/{tool}", params={"domain": DOMAIN, "option": "443"})
     assert response.json()["result"]["message"] == "The domain points to a private address."
 
@@ -74,13 +73,13 @@ def test_unknown_tool_and_bad_domain(client):
 
 async def test_ping(public_ip, monkeypatch):
     fake_probe(monkeypatch, {64: icmp.Answer("203.0.113.9", 12.34, True)})
-    result = await tools.ping(DOMAIN, "")
+    result = await network.ping(DOMAIN, "")
     assert (result.outcome, result.details["received"], result.details["average_ms"]) == ("ok", 4, 12.3)
 
 
 async def test_ping_without_answer(public_ip, monkeypatch):
     fake_probe(monkeypatch, {})
-    result = await tools.ping(DOMAIN, "")
+    result = await network.ping(DOMAIN, "")
     assert result.outcome == "problem"
     assert "may still be up" in result.message
 
@@ -95,7 +94,7 @@ async def test_traceroute_hides_our_network(public_ip, monkeypatch):
             5: icmp.Answer("8.8.8.8", 10, True),
         },
     )
-    result = await tools.traceroute(DOMAIN, "")
+    result = await network.traceroute(DOMAIN, "")
     assert result.outcome == "ok"
     assert result.details["hops"] == [
         "1. private network, 0.1 ms", "2. no answer", "3. 8.8.4.4, 9.0 ms", "4. 8.8.8.8, 10.0 ms",
@@ -104,7 +103,7 @@ async def test_traceroute_hides_our_network(public_ip, monkeypatch):
 
 async def test_traceroute_that_goes_quiet(public_ip, monkeypatch):
     fake_probe(monkeypatch, {2: icmp.Answer("8.8.4.4", 9, False)})
-    result = await tools.traceroute(DOMAIN, "")
+    result = await network.traceroute(DOMAIN, "")
     assert (result.outcome, len(result.details["hops"])) == ("problem", 2)
 
 
@@ -113,8 +112,8 @@ async def test_port_that_is_not_open(public_ip, monkeypatch, fault, word):
     async def connect(ip, port):
         raise fault
 
-    monkeypatch.setattr(tools.asyncio, "open_connection", connect)
-    result = await tools.port_check(DOMAIN, "22")
+    monkeypatch.setattr(network.asyncio, "open_connection", connect)
+    result = await network.port_check(DOMAIN, "22")
     assert result.outcome == "ok"
     assert word in result.message
 
@@ -154,9 +153,9 @@ def registry(monkeypatch):
                 return httpx.Response(200, json={"services": [[["uk"], ["https://rdap.example/uk/"]]]})
             return httpx.Response(status, json=RDAP)
 
-        monkeypatch.setattr(tools, "directory", tools.Directory())
+        monkeypatch.setattr(whois_tools, "directory", whois_tools.Directory())
         monkeypatch.setattr(
-            tools.httpx,
+            whois_tools.httpx,
             "AsyncClient",
             lambda **options: real(transport=httpx.MockTransport(handler), **options),
         )
@@ -167,7 +166,7 @@ def registry(monkeypatch):
 
 async def test_whois_with_rdap(registry):
     asked = registry()
-    result = await tools.whois(DOMAIN, "")
+    result = await whois_tools.whois(DOMAIN, "")
     assert asked[-1] == "https://rdap.example/uk/domain/example.co.uk"
     assert result.details["registrar"] == "Good Names Ltd"
     assert result.details["expires"] == "2030-02-03"
@@ -177,9 +176,9 @@ async def test_whois_with_rdap(registry):
 
 async def test_whois_faults(registry):
     registry(status=404)
-    assert (await tools.whois(DOMAIN, "")).message == "example.co.uk is not registered."
+    assert (await whois_tools.whois(DOMAIN, "")).message == "example.co.uk is not registered."
     registry(status=500)
-    assert (await tools.whois(DOMAIN, "")).outcome == "error"
+    assert (await whois_tools.whois(DOMAIN, "")).outcome == "error"
 
 
 async def test_whois_without_rdap(registry, monkeypatch):
@@ -195,8 +194,8 @@ async def test_whois_without_rdap(registry, monkeypatch):
             "Registrant Name: A Private Person\n"
         )
 
-    monkeypatch.setattr(tools, "whois_text", whois_text)
-    details = (await tools.whois("www.example.id", "")).details
+    monkeypatch.setattr(whois_tools, "whois_text", whois_text)
+    details = (await whois_tools.whois("www.example.id", "")).details
     assert details == {
         "domain": "example.id",
         "registrar": "Some Registrar",
@@ -231,8 +230,8 @@ async def test_dnssec(monkeypatch, ds, normal, unchecked, says):
         return answer(unchecked if extra_flag else normal)
 
     monkeypatch.setattr(checks, "resolve", resolve)
-    monkeypatch.setattr(tools, "ask_signed", ask_signed)
-    assert await tools.dnssec("example.id") == says
+    monkeypatch.setattr(whois_tools, "ask_signed", ask_signed)
+    assert await whois_tools.dnssec("example.id") == says
 
 
 async def test_any_single_port(public_ip, monkeypatch):
@@ -242,7 +241,7 @@ async def test_any_single_port(public_ip, monkeypatch):
         asked.append(port)
         raise ConnectionRefusedError
 
-    monkeypatch.setattr(tools.asyncio, "open_connection", connect)
+    monkeypatch.setattr(network.asyncio, "open_connection", connect)
     response = TestClient(main.app).get(f"/api/tools/port?domain={DOMAIN}&option=8443")
     assert response.json()["result"]["message"] == "Port 8443 is closed."
     assert asked == [8443]
@@ -259,7 +258,7 @@ def test_port_check_of_an_address(client, monkeypatch, typed, connects_to):
         asked.append(ip)
         raise ConnectionRefusedError
 
-    monkeypatch.setattr(tools.asyncio, "open_connection", connect)
+    monkeypatch.setattr(network.asyncio, "open_connection", connect)
     response = client.get("/api/tools/port", params={"domain": typed, "option": "443"})
     assert response.json()["domain"] == connects_to
     assert asked == [connects_to]
@@ -296,24 +295,22 @@ def test_port_check_never_connects_to_a_private_address(client, monkeypatch, typ
     def forbidden(*args, **options):
         raise AssertionError("tried to connect")
 
-    monkeypatch.setattr(tools.asyncio, "open_connection", forbidden)
+    monkeypatch.setattr(network.asyncio, "open_connection", forbidden)
     response = client.get("/api/tools/port", params={"domain": typed, "option": "443"})
     refused = response.status_code == 400
     assert refused or response.json()["result"]["message"].startswith("That is a private address")
 
 
-def test_other_tools_want_a_domain(client):
-    for path in ("/api/tools/ping", "/api/check"):
+def test_some_tools_want_a_domain(client):
+    for path in ("/api/tools/whois", "/api/tools/email", "/api/check"):
         response = client.get(path, params={"domain": "8.8.8.8"})
-        assert (response.status_code, "Enter a domain" in response.text) == (400, True)
+        assert (response.status_code, "needs a domain" in response.text) == (400, True)
 
 
 @pytest.mark.parametrize("typed", ["8.8.8.8", "dns.google"])
-def test_ptr(client, monkeypatch, typed):
-    async def lookup(name, record_type):
-        return {("dns.google", "A"): ["8.8.8.8"], ("8.8.8.8.in-addr.arpa", "PTR"): ["dns.google."]}[name, record_type]
-
-    monkeypatch.setattr(checks, "lookup", lookup)
+def test_ptr(client, records, typed):
+    records["dns.google", "A"] = ["8.8.8.8"]
+    records["8.8.8.8.in-addr.arpa", "PTR"] = ["dns.google."]
     result = client.get("/api/tools/dns", params={"domain": typed, "option": "PTR"}).json()["result"]
     assert result["message"] == "8.8.8.8 points to dns.google."
     assert result["details"] == {"address": "8.8.8.8", "PTR": ["dns.google."]}

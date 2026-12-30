@@ -1,6 +1,6 @@
 # Domain tools
 
-A full check of a domain (DNS, certificate, website), and single tools: DNS lookup, ping, traceroute, port check, HTTP headers and WHOIS. This is the service that the rest of `sre-lab` runs and monitors.
+A full check of a domain (DNS, certificate, website), and 17 single tools for websites, DNS, email and IP addresses. This is the service that the rest of `sre-lab` runs and monitors.
 
 ## Run it
 
@@ -20,6 +20,22 @@ docker build -t checker .
 docker run --rm -p 8080:8080 checker
 ```
 
+## Where things are
+
+| File | What it does |
+|---|---|
+| `app/checks.py` | The full check, and the rules that every tool follows |
+| `app/tools/__init__.py` | The list of tools, and what each one needs: a domain, an address or a subnet |
+| `app/tools/website.py` | Redirects and timing, SSL, headers, HTTP versions |
+| `app/tools/names.py` | DNS lookup, propagation, CAA |
+| `app/tools/registry.py` | WHOIS and DNSSEC |
+| `app/tools/mail.py` | Email health and blocklists |
+| `app/tools/network.py` | Ping, traceroute, port check |
+| `app/tools/addresses.py` | IP owner, "What is my IP?", subnet calculator |
+| `app/static/` | The page, in plain HTML, CSS and JavaScript without a build step |
+
+To add a tool, write one function, add it to the list in `app/tools/__init__.py`, and describe it in `app/static/tools.js`.
+
 Run the tests, which need no internet:
 
 ```bash
@@ -34,10 +50,11 @@ Every push runs the tests and builds the image for ARM and x86. Pushes to `main`
 
 | Path | Use |
 |---|---|
-| `/` | The page |
+| `/` | The page. `/#dns/example.com/MX` opens a tool with its answer, so results can be shared |
+| `/static/<fingerprint>/` | Its files |
 | `/api/check?domain=example.com` | The same results as JSON |
 | `/api/tools/ping?domain=example.com` | One tool. Some need an `option`, such as `port?domain=example.com&option=443` |
-| `/api/options` | The tools and their options |
+| `/api/options` | The tools, what they need and their options |
 | `/api/status` | Uptime of the watched sites, and the reliability target |
 | `/metrics` | Prometheus metrics |
 | `/healthz` | Kubernetes health check |
@@ -61,9 +78,14 @@ The monitor's `monitor_requests_total{result}` feeds the reliability target. `re
 
 ## Design decisions
 
-- **Private addresses are refused.** Visitors choose where this server connects, so without a guard they could use it to reach private services (an attack called SSRF). We resolve the name once, refuse private addresses, and connect to that exact address. Redirects are shown but not followed.
+- **Private addresses are refused.** Visitors choose where this server connects, so without a guard they could use it to reach private services (an attack called SSRF). We resolve the name once, refuse private addresses, and connect to that exact address. The full check shows redirects without following them. The redirect tool follows them itself, one step at a time, and checks the address again at every step.
 - **A visitor's domain is never a metric label.** Every new domain would create new time series and eventually exhaust Prometheus. The monitor's list is short and fixed, so it can use labels.
 - **Our own DNS failures are not blamed on the domain.** "Server failure" can come from either side, so we look up a domain that always works. If that fails too, the fault is ours.
+- **Blocklists have to prove that they answer us.** Many refuse questions that come through a public DNS service, and a refusal can look like "not listed". Every list must contain the address 127.0.0.2 for testing, so we ask for that too. Without it we say "we can't tell".
+- **HTTP/3 is tested without an HTTP/3 library.** We send a hello in a version that doesn't exist. A server that speaks QUIC, which HTTP/3 runs on, answers with the versions it knows.
+- **DNS propagation compares with the domain's own server**, which always has the newest records. A different answer is not called a fault, because large sites give each region its own address.
+- **"What is my IP?" trusts the `CF-Connecting-IP` header.** Only Cloudflare can reach the server, and it always sets that header itself.
+- **Static files have a fingerprint in their address.** Browsers and Cloudflare can keep them forever, and a deploy still shows the new page at once.
 - **The port check takes one port at a time, never a list or a range.** Each visitor gets 20 requests a minute, so this is a poor tool for scanning other people's servers. It also takes an IP address, like the PTR lookup. Private ones are refused, in every spelling we know.
 - **WHOIS leaves out the owner's details**, even where a registry shows them.
 - **DNSSEC is judged by our DNS resolver, not by our own code.** Checking signatures is easy to get wrong, so we ask a resolver that already does it and read its verdict.

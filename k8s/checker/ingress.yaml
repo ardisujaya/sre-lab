@@ -15,6 +15,13 @@ spec:
                 name: checker
                 port:
                   name: http
+          - path: /static
+            pathType: Prefix
+            backend:
+              service:
+                name: checker
+                port:
+                  name: http
           - path: /healthz
             pathType: Exact
             backend:

@@ -4,7 +4,7 @@ A small website that I run the way a production service is run. The website is s
 
 **Live:** [check.ardisujaya.id](https://check.ardisujaya.id) is the website, and [status.ardisujaya.id](https://status.ardisujaya.id) is its dashboard.
 
-**The website:** tools that help find out why a site isn't working: a full check of DNS, certificate and website, plus DNS lookup, ping, port check, HTTP headers and WHOIS. It also watches a few sites and shows their uptime.
+**The website:** tools that help find out why a site isn't working: a full check of DNS, certificate and website, plus single tools for websites, DNS, email and IP addresses. It also watches a few sites and shows their uptime.
 
 ## How it fits together
 

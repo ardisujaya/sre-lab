@@ -12,13 +12,11 @@ import dns.resolver
 import dns.rrset
 import httpx
 import pytest
-import trustme
 from fastapi.testclient import TestClient
 from prometheus_client import REGISTRY
 
 from app import checks, main
-
-DOMAIN = "shop.example.com"
+from conftest import DOMAIN, closed_port, server_tls
 
 
 @pytest.fixture
@@ -42,60 +40,6 @@ def local_target(fake_dns, monkeypatch):
     """Point the domain at this machine and allow that for the test."""
     fake_dns(A=["127.0.0.1"])
     monkeypatch.setattr(checks, "is_public", lambda address: True)
-
-
-@pytest.fixture
-async def serve():
-    """Start a tiny HTTP server that sends a fixed answer. Returns its port."""
-    servers = []
-
-    async def start(answer=b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n", tls=None):
-        async def handle(reader, writer):
-            try:
-                request = await reader.readuntil(b"\r\n\r\n")
-                start.requests.append(request.decode())
-                writer.write(answer)
-                await writer.drain()
-            except (asyncio.IncompleteReadError, ConnectionError):
-                pass
-            finally:
-                writer.close()
-
-        server = await asyncio.start_server(handle, "127.0.0.1", 0, ssl=tls)
-        servers.append(server)
-        return server.sockets[0].getsockname()[1]
-
-    start.requests = []
-    yield start
-    for server in servers:
-        server.close()
-
-
-@pytest.fixture
-def ca(monkeypatch):
-    authority = trustme.CA()
-
-    def context():
-        trusted = ssl.create_default_context()
-        authority.configure_trust(trusted)
-        return trusted
-
-    monkeypatch.setattr(checks, "trusted_context", context)
-    return authority
-
-
-def server_tls(ca, name=DOMAIN, **options):
-    context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
-    ca.issue_cert(name, **options).configure_cert(context)
-    return context
-
-
-def closed_port():
-    import socket
-
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return sock.getsockname()[1]
 
 
 # --- input ---
@@ -259,7 +203,7 @@ async def test_https_sends_the_right_host(local_target, serve, ca):
     port = await serve(tls=server_tls(ca))
     result = await http_result(port, closed_port())
     assert (result.outcome, result.details["scheme"]) == ("ok", "https")
-    assert f"Host: {DOMAIN}\r\n" in serve.requests[0]
+    assert f"Host: {DOMAIN}:{port}\r\n" in serve.requests[0]
 
 
 async def test_falls_back_to_http(local_target, serve):

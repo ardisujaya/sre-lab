@@ -129,13 +129,18 @@ async def our_dns_works() -> bool:
     return True
 
 
-async def lookup(domain: str, record_type: str) -> list[str]:
-    """Return records of one type. An empty list means there are none."""
+async def lookup(domain: str, record_type: str, must_exist: bool = True) -> list[str]:
+    """Return records of one type. An empty list means there are none.
+
+    Use must_exist=False for a name that is often missing, such as _dmarc.example.com.
+    """
     try:
         answer = await resolve(domain, record_type)
     except dns.resolver.NoAnswer:
         return []
     except dns.resolver.NXDOMAIN as exc:
+        if not must_exist:
+            return []
         raise TargetProblem("This domain does not exist in DNS.") from exc
     except dns.resolver.NoNameservers as exc:
         # "Server failure" can come from the domain's DNS or from our own.
@@ -148,13 +153,13 @@ async def lookup(domain: str, record_type: str) -> list[str]:
 async def resolve_public_ip(domain: str) -> str:
     """Pick the address to connect to.
 
-    The SSL and HTTP checks connect to this exact address. If they looked the
-    name up again, the answer could change to a private address in between.
-    The port check may also get an address instead of a domain.
+    Checks and tools connect to this exact address. If they looked the name
+    up again, the answer could change to a private address in between.
+    Some tools also take an address instead of a domain.
     """
     if parse_address(domain):
         if not is_public(domain):
-            raise TargetProblem("That is a private address, so we don't connect to it.")
+            raise TargetProblem("That is a private address, so we leave it alone.")
         return domain
     addresses = await lookup(domain, "A") or await lookup(domain, "AAAA")
     if not addresses:
@@ -175,18 +180,19 @@ async def check_dns(domain: str) -> CheckResult:
     return CheckResult("ok", f"Found {total} {'record' if total == 1 else 'records'}.", details={"records": records})
 
 
-async def fetch_certificate(
+async def fetch_chain(
     ip: str, domain: str, port: int, context: ssl.SSLContext
-) -> x509.Certificate:
+) -> list[x509.Certificate]:
+    """Return the certificates the server sends. The first one is its own."""
     async with asyncio.timeout(CONNECT_TIMEOUT):
         _, writer = await asyncio.open_connection(
             ip, port, ssl=context, server_hostname=domain
         )
     try:
-        der = writer.get_extra_info("ssl_object").getpeercert(binary_form=True)
+        chain = writer.get_extra_info("ssl_object").get_unverified_chain()
     finally:
-        writer.transport.abort()  # we have the certificate, no need for a goodbye
-    return x509.load_der_x509_certificate(der)
+        writer.transport.abort()  # we have the certificates, no need for a goodbye
+    return [x509.load_der_x509_certificate(der) for der in chain]
 
 
 def trusted_context() -> ssl.SSLContext:
@@ -203,13 +209,21 @@ def untrusted_context() -> ssl.SSLContext:
 
 async def check_ssl(domain: str, port: int = 443) -> CheckResult:
     ip = await resolve_public_ip(domain)
-    fault = None
-    try:
-        cert = await fetch_certificate(ip, domain, port, trusted_context())
-    except ssl.SSLCertVerificationError as exc:
-        fault = exc.verify_message
-        cert = await fetch_certificate(ip, domain, port, untrusted_context())
+    chain, fault = await read_chain(ip, domain, port)
+    return judge_certificate(chain[0], fault)
 
+
+async def read_chain(
+    ip: str, domain: str, port: int = 443
+) -> tuple[list[x509.Certificate], str | None]:
+    """Return the certificates, and why a browser would not trust them (or None)."""
+    try:
+        return await fetch_chain(ip, domain, port, trusted_context()), None
+    except ssl.SSLCertVerificationError as exc:
+        return await fetch_chain(ip, domain, port, untrusted_context()), exc.verify_message
+
+
+def judge_certificate(cert: x509.Certificate, fault: str | None) -> CheckResult:
     expires = cert.not_valid_after_utc
     days_left = (expires - datetime.now(timezone.utc)).days
     details = {
@@ -240,21 +254,9 @@ async def check_http(
 async def request_home_page(
     scheme: str, ip: str, domain: str, port: int, include_headers: bool
 ) -> CheckResult:
-    host = f"[{ip}]" if ":" in ip else ip
-    # verify=False because the SSL check already reports certificate faults.
-    # Redirects are reported, not followed: they could lead to a private host.
-    # trust_env=False ignores proxy variables, so we connect to the checked IP.
-    async with httpx.AsyncClient(
-        verify=False, follow_redirects=False, trust_env=False, timeout=CONNECT_TIMEOUT
-    ) as client:
-        started = time.perf_counter()
-        async with client.stream(
-            "GET",
-            f"{scheme}://{host}:{port}/",
-            headers={"Host": domain, "User-Agent": "sre-lab-checker/0.1"},
-            extensions={"sni_hostname": domain},
-        ) as response:  # stream: read the headers, never download the page
-            response_ms = round((time.perf_counter() - started) * 1000)
+    started = time.perf_counter()
+    response = await fetch_headers(httpx.URL(f"{scheme}://{domain}:{port}/"), ip)
+    response_ms = round((time.perf_counter() - started) * 1000)
 
     details = {"scheme": scheme, "status": response.status_code, "response_ms": response_ms}
     if "location" in response.headers:
@@ -265,6 +267,29 @@ async def request_home_page(
     # A 404 still proves the server is up. A 5xx means it is failing.
     outcome = "problem" if response.status_code >= 500 else "ok"
     return CheckResult(outcome, message, details=details)
+
+
+async def fetch_headers(url: httpx.URL, ip: str, trace=None) -> httpx.Response:
+    """Ask one address for a page, and read only the headers.
+
+    httpx calls trace at every step of the connection, which gives the timings.
+    """
+    extensions = {"sni_hostname": url.raw_host.decode()}
+    if trace:
+        extensions["trace"] = trace
+    # verify=False because the SSL check already reports certificate faults.
+    # Redirects are never followed here: they could lead to a private host.
+    # trust_env=False ignores proxy variables, so we connect to the checked IP.
+    async with httpx.AsyncClient(
+        verify=False, follow_redirects=False, trust_env=False, timeout=CONNECT_TIMEOUT
+    ) as client:
+        async with client.stream(
+            "GET",
+            url.copy_with(host=ip),
+            headers={"Host": url.netloc.decode(), "User-Agent": "sre-lab-checker/0.1"},
+            extensions=extensions,
+        ) as response:  # stream: never download the page itself
+            return response
 
 
 async def run_check(check, domain: str) -> CheckResult:
