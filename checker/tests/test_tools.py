@@ -46,7 +46,19 @@ def test_no_tool_reaches_a_private_address(client, monkeypatch, tool):
     assert response.json()["result"]["message"] == "The domain points to a private address."
 
 
-@pytest.mark.parametrize("tool, option", [("port", "8443"), ("port", ""), ("dns", "ANY")])
+@pytest.mark.parametrize(
+    "tool, option",
+    [
+        ("port", ""),
+        ("port", "0"),
+        ("port", "65536"),
+        ("port", "20-30"),
+        ("port", "22,80"),
+        ("port", "-1"),
+        ("port", "²"),
+        ("dns", "ANY"),
+    ],
+)
 def test_only_listed_options(client, tool, option):
     response = client.get(f"/api/tools/{tool}", params={"domain": DOMAIN, "option": option})
     assert response.status_code == 400
@@ -184,3 +196,16 @@ async def test_whois_without_rdap(registry, monkeypatch):
         "expires": "2030-01-01 23:59:59",
         "name_servers": ["ns1.example.id"],
     }
+
+
+async def test_any_single_port(public_ip, monkeypatch):
+    asked = []
+
+    async def connect(ip, port):
+        asked.append(port)
+        raise ConnectionRefusedError
+
+    monkeypatch.setattr(tools.asyncio, "open_connection", connect)
+    response = TestClient(main.app).get(f"/api/tools/port?domain={DOMAIN}&option=8443")
+    assert response.json()["result"]["message"] == "Port 8443 is closed."
+    assert asked == [8443]

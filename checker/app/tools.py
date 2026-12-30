@@ -16,7 +16,7 @@ from app import checks, icmp
 from app.checks import CheckResult, TargetProblem
 
 DNS_TYPES = ("A", "AAAA", "CNAME", "MX", "NS", "TXT", "SOA", "CAA")
-# A short fixed list, one port at a time, so nobody can scan servers with us.
+# The common ports, by name. A visitor may also type one other port.
 PORTS = {
     "22": "SSH",
     "53": "DNS",
@@ -104,9 +104,14 @@ def describe_hop(answer: icmp.Answer | None) -> str:
     return f"{answer.address if public else 'private network'}, {answer.ms:.1f} ms"
 
 
+def is_port(text: str) -> bool:
+    """One port number. No lists or ranges, so this can't become a port scanner."""
+    return text.isascii() and text.isdigit() and len(text) <= 5 and 1 <= int(text) <= 65535
+
+
 async def port_check(domain: str, port: str) -> CheckResult:
     ip = await checks.resolve_public_ip(domain)
-    name = f"Port {port} ({PORTS[port]})"
+    name = f"Port {port} ({PORTS[port]})" if port in PORTS else f"Port {port}"
     details = {"address": ip}
     started = time.perf_counter()
     try:

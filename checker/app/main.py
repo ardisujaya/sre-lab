@@ -80,7 +80,10 @@ async def use_tool(tool: str, domain: str, option: str = "") -> dict:
     if tool not in TOOLS:
         raise HTTPException(status_code=404, detail="There is no such tool.")
     function, options = TOOLS[tool]
-    if options and option not in options:
+    if tool == "port":
+        if not tools.is_port(option):
+            raise HTTPException(status_code=400, detail="Enter one port from 1 to 65535.")
+    elif options and option not in options:
         raise HTTPException(status_code=400, detail="Choose one of: " + ", ".join(options) + ".")
     name = valid_domain(domain)
     result = await measured(f"tool_{tool}", lambda d: function(d, option), name)

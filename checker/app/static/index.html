@@ -24,6 +24,7 @@
   #tools input { position: absolute; opacity: 0; pointer-events: none; }
   .ask input, select, button { font: inherit; padding: .65rem .85rem; border-radius: 6px; border: 1px solid var(--line); }
   select { background: light-dark(#fff, #1d2421); color: inherit; }
+  .ask #port { flex: 0 1 7rem; }
   .ask input { flex: 1 1 12rem; min-width: 0; background: light-dark(#fff, #1d2421); color: inherit; }
   button { background: light-dark(#19704a, #6fd3a2); color: light-dark(#fff, #10201a); font-weight: 600; cursor: pointer; }
   button:disabled { opacity: .6; cursor: wait; }
@@ -49,7 +50,7 @@
   .slo span { font-size: .9rem; color: var(--soft); }
   a { color: var(--ok); }
   footer { border-top: 1px solid var(--line); margin-top: 2.5rem; padding-top: 1rem; font-size: .9rem; color: var(--soft); }
-  @media (max-width: 30rem) { .ask input { flex-basis: 100%; } .ask select, .ask button { flex: 1; } }
+  @media (max-width: 30rem) { .ask #domain { flex-basis: 100%; } .ask select, .ask button { flex: 1; } }
 </style>
 </head>
 <body>
@@ -61,6 +62,7 @@
   <div class="ask">
   <input id="domain" aria-label="Domain" placeholder="example.com" autocapitalize="none" autocorrect="off" spellcheck="false" required>
   <select id="option" hidden></select>
+  <input id="port" type="number" min="1" max="65535" step="1" inputmode="numeric" aria-label="Port number" placeholder="Port" required hidden disabled>
   <button id="button">Check</button>
   </div>
 </form>
@@ -83,7 +85,7 @@ const TOOLS = {
   dns: ["DNS lookup", "Shows one type of DNS record."],
   ping: ["Ping", "Sends 4 small packets and times the answers."],
   traceroute: ["Traceroute", "Lists the routers between this server and the domain."],
-  port: ["Port check", "Tries to connect to one common port."],
+  port: ["Port check", "Tries to connect to one port. Pick a common one, or enter your own."],
   headers: ["HTTP headers", "Shows what the web server sends before the page."],
   whois: ["WHOIS", "Shows who the domain is registered with, and until when."],
 };
@@ -124,13 +126,25 @@ function readable(value) {
 
 const chosen = () => new FormData($("form")).get("tool");
 
+const OTHER = "other";
+function showPort() {
+  const other = !$("option").hidden && $("option").value === OTHER;
+  $("port").hidden = $("port").disabled = !other;  // disabled, or the form would insist on it
+  return other;
+}
+$("option").addEventListener("change", () => { if (showPort()) $("port").focus(); });
+
 function chooseTool() {
   const tool = chosen(), choices = options[tool] ?? [];
   $("about").textContent = TOOLS[tool][1];
   $("option").hidden = !choices.length;
   $("option").setAttribute("aria-label", tool === "port" ? "Port" : "Record type");
   $("option").replaceChildren(...choices.map(choice => new Option(choice)));
-  if (tool === "port") $("option").value = "443";
+  if (tool === "port") {
+    $("option").add(new Option("Other…", OTHER));
+    $("option").value = "443";
+  }
+  showPort();
   $("results").replaceChildren();
 }
 
@@ -154,7 +168,7 @@ $("form").addEventListener("submit", async event => {
   $("results").replaceChildren(el("p", "Checking…"));
   try {
     const tool = chosen(), query = new URLSearchParams({ domain: $("domain").value });
-    if (!$("option").hidden) query.set("option", $("option").value);
+    if (!$("option").hidden) query.set("option", showPort() ? $("port").value : $("option").value);
     const response = await fetch(`/api/${tool === "check" ? "check" : "tools/" + tool}?${query}`);
     if (response.status === 429) throw new Error("Too many checks at once. Wait a few seconds and try again.");
     const body = await response.json();
