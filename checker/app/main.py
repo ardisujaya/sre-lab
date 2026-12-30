@@ -36,7 +36,7 @@ TOOLS = {name: tool for name, tool in tools.TOOLS.items() if name not in DISABLE
 
 for name in [*ALL_CHECKS, *(f"tool_{name}" for name in TOOLS)]:  # start at 0, so rate() sees the first failure
     CHECK_SECONDS.labels(name)
-    for outcome in ("ok", "problem", "error"):
+    for outcome in ("ok", "info", "problem", "error"):
         CHECKS.labels(name, outcome)
 
 STATIC = Path(__file__).parent / "static"

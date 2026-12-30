@@ -28,7 +28,7 @@ async def dns_lookup(target: str, record_type: str) -> CheckResult:
         return await reverse_lookup(target)
     records = await checks.lookup(target, record_type)
     if not records:
-        return CheckResult("ok", f"The domain has no {record_type} records.")
+        return CheckResult("info", f"The domain has no {record_type} records.")
     return CheckResult(
         "ok", f"Found {plural(len(records), record_type + ' record')}.", details={record_type: records}
     )
@@ -39,7 +39,7 @@ async def reverse_lookup(target: str) -> CheckResult:
     ip = await checks.resolve_public_ip(target)
     names = await names_of(ip)
     if not names:
-        return CheckResult("ok", f"{ip} has no PTR record.", details={"address": ip})
+        return CheckResult("info", f"{ip} has no PTR record.", details={"address": ip})
     return CheckResult("ok", f"{ip} points to {names[0].rstrip('.')}.", details={"address": ip, "PTR": names})
 
 
@@ -77,13 +77,13 @@ async def propagation(domain: str, record_type: str) -> CheckResult:
 
     same = known.count(expected)
     if same == len(known):
-        message = f"All {plural(same, 'resolver')} that answered give the same answer."
+        outcome, message = "ok", f"All {plural(same, 'resolver')} that answered give the same answer."
     else:
-        message = (
+        outcome, message = "info", (
             f"{same} of {plural(len(known), 'resolver')} give the expected answer. Old answers stay "
             "for a while after a change. Large sites also give each region its own address."
         )
-    return CheckResult("ok", message, details={"findings": findings})
+    return CheckResult(outcome, message, details={"findings": findings})
 
 
 def describe_answer(answer: list[str] | None, expected: list[str]) -> tuple[str, str]:
@@ -138,7 +138,7 @@ async def caa(domain: str, _option: str) -> CheckResult:
         records = await checks.lookup(name, "CAA", must_exist=False)
         if records:
             return explain_caa(name, records)
-    return CheckResult("ok", "No CAA records, so any certificate authority may issue a certificate.")
+    return CheckResult("info", "No CAA records, so any certificate authority may issue a certificate.")
 
 
 def explain_caa(name: str, records: list[str]) -> CheckResult:

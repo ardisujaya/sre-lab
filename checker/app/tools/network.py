@@ -48,7 +48,8 @@ async def ping(domain: str, _option: str) -> CheckResult:
         "average_ms": round(sum(times) / len(times), 1),
         "slowest_ms": round(max(times), 1),
     }
-    return CheckResult("ok", f"{len(times)} of {PINGS} pings were answered.", details=details)
+    outcome = "ok" if len(times) == PINGS else "info"
+    return CheckResult(outcome, f"{len(times)} of {PINGS} pings were answered.", details=details)
 
 
 async def traceroute(domain: str, _option: str) -> CheckResult:
@@ -96,10 +97,10 @@ async def port_check(domain: str, port: str) -> CheckResult:
             _, writer = await asyncio.open_connection(ip, int(port))
     except TimeoutError:
         return CheckResult(
-            "ok", f"{name} did not answer. A firewall probably blocks it.", details=details
+            "problem", f"{name} did not answer. A firewall probably blocks it.", details=details
         )
     except ConnectionRefusedError:
-        return CheckResult("ok", f"{name} is closed.", details=details)
+        return CheckResult("problem", f"{name} is closed.", details=details)
     writer.transport.abort()
     details["response_ms"] = round((time.perf_counter() - started) * 1000)
     return CheckResult("ok", f"{name} is open.", details=details)

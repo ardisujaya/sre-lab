@@ -24,7 +24,7 @@ async def ip_owner(target: str, _option: str) -> CheckResult:
     ip = await checks.resolve_public_ip(target)
     details = await describe(ip)
     if "network" not in details:
-        return CheckResult("ok", f"No network on the internet announces {ip}.", details=details)
+        return CheckResult("info", f"No network on the internet announces {ip}.", details=details)
     return CheckResult("ok", f"{ip} belongs to {details['owner'].rstrip('.')}.", details=details)
 
 

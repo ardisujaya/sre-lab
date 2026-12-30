@@ -320,3 +320,20 @@ def test_static_files_get_a_new_address_when_they_change(client):
         assert (response.status_code, "immutable" in response.headers["Cache-Control"]) == (200, True)
     old = client.get("/static/0123456789ab/app.js")
     assert (old.status_code, old.headers["Cache-Control"], page.headers["Cache-Control"]) == (404, "no-store", "no-store")
+
+
+# --- the mark next to a result: a check mark must mean good news ---
+
+
+@pytest.mark.parametrize("tool, option", [("dns", "MX"), ("caa", "")])
+def test_nothing_found_gets_no_check_mark(client, records, tool, option):
+    result = client.get(f"/api/tools/{tool}", params={"domain": DOMAIN, "option": option}).json()["result"]
+    assert result["outcome"] == "info"
+
+
+async def test_missing_page_gets_no_check_mark(monkeypatch):
+    async def check_http(domain, include_headers):
+        return checks.CheckResult("ok", "Answered with status 404 over HTTPS.", details={"status": 404})
+
+    monkeypatch.setattr(checks, "check_http", check_http)
+    assert (await website.http_headers(DOMAIN, "")).outcome == "info"

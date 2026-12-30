@@ -6,6 +6,9 @@ Each check returns a CheckResult with one of three outcomes:
   problem  the check ran and the domain has a fault (expired cert, no DNS, ...)
   error    we could not find out, because something on OUR side failed
 
+The single tools have one more: info, for an answer that is neither good nor
+bad, such as "the domain has no MX records".
+
 Keeping "problem" and "error" apart matters for the SLO. If someone types a
 domain with an expired certificate, we did our job. Only "error" is our outage.
 """

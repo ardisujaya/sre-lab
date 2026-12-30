@@ -8,7 +8,7 @@ export function el(tag, className = "", ...children) {
   return node;
 }
 
-const MARKS = { ok: ["✓", "OK"], problem: ["!", "Problem"], error: ["?", "Couldn't check"], info: ["–", "Note"] };
+const MARKS = { ok: ["✓", "OK"], problem: ["✕", "Problem"], error: ["?", "Couldn't check"], info: ["–", "Note"] };
 const STAGES = {
   dns: ["Finding the server", "DNS lookup", "dns"],
   ssl: ["Proving it's the right server", "SSL certificate", "ssl"],
@@ -66,7 +66,7 @@ function block(title, content) {
 
 // One step of the way to the page, with a bar for each part of the time.
 function step(details, longest) {
-  const outcome = details.status >= 500 ? "problem" : "ok";
+  const outcome = details.status >= 500 ? "problem" : details.status >= 400 ? "info" : "ok";
   const bar = el("div", "timeline"), parts = el("ul", "parts");
   for (const [key, label] of Object.entries(PARTS)) {
     if (!details[key]) continue;

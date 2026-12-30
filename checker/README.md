@@ -71,7 +71,8 @@ Every push runs the tests and builds the image for ARM and x86. Pushes to `main`
 `outcome` is one of:
 
 - `ok`: the domain looks healthy.
-- `problem`: the domain has a fault, such as an expired certificate. We did our job.
+- `info`: an answer that is neither good nor bad, such as "no MX records". Only the single tools use it.
+- `problem`: the domain has a fault, such as an expired certificate or a closed port. We did our job.
 - `error`: we could not find out because our side failed. This counts against the reliability target.
 
 The monitor's `monitor_requests_total{result}` feeds the reliability target. `result` is `good`, `slow` (over 2 seconds) or `failed`.

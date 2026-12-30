@@ -194,6 +194,8 @@ async def redirects(domain: str, _option: str) -> CheckResult:
         return CheckResult("problem", "The site ends on http://, which is not encrypted.", details=details)
     hops = len(steps) - 1
     route = "No redirects" if not hops else "1 redirect" if hops == 1 else f"{hops} redirects"
+    if response.status_code >= 400:  # some sites only refuse robots like us, so it's not surely a fault
+        return CheckResult("info", f"The page answers with status {response.status_code}, not with its content.", details=details)
     return CheckResult("ok", f"{route}. The first byte of the page came after {total} ms.", details=details)
 
 
@@ -201,7 +203,10 @@ async def redirects(domain: str, _option: str) -> CheckResult:
 
 
 async def http_headers(domain: str, _option: str) -> CheckResult:
-    return await checks.check_http(domain, include_headers=True)
+    result = await checks.check_http(domain, include_headers=True)
+    if result.outcome == "ok" and result.details["status"] >= 400:
+        result.outcome = "info"
+    return result
 
 
 async def security_headers(domain: str, _option: str) -> CheckResult:

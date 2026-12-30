@@ -114,7 +114,7 @@ async def test_port_that_is_not_open(public_ip, monkeypatch, fault, word):
 
     monkeypatch.setattr(network.asyncio, "open_connection", connect)
     result = await network.port_check(DOMAIN, "22")
-    assert result.outcome == "ok"
+    assert result.outcome == "problem"
     assert word in result.message
 
 
@@ -318,7 +318,7 @@ def test_ptr(client, records, typed):
 
 @pytest.mark.parametrize(
     "fault, outcome",
-    [(dns.resolver.NXDOMAIN, "ok"), (dns.resolver.NoAnswer, "ok"), (dns.resolver.LifetimeTimeout, "error")],
+    [(dns.resolver.NXDOMAIN, "info"), (dns.resolver.NoAnswer, "info"), (dns.resolver.LifetimeTimeout, "error")],
 )
 def test_ptr_without_a_name(client, monkeypatch, fault, outcome):
     async def resolve(name, record_type):
