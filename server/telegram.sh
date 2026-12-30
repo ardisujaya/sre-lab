@@ -17,8 +17,24 @@ telegram() { printf 'url = "https://api.telegram.org/bot%s/%s"\n' "$TOKEN" "$1" 
 read -rsp "Paste the bot token (it stays hidden), then press Enter: " TOKEN; echo
 [[ $TOKEN =~ ^[0-9]+:[A-Za-z0-9_-]+$ ]] || { echo "That is not a bot token."; exit 1; }
 
-CHAT=$(telegram getUpdates | grep -oE '"chat":\{"id":-?[0-9]+' | tail -1 | grep -oE -- '-?[0-9]+$' || true)
-[[ $CHAT ]] || { echo "No message found. Open the bot in Telegram, press Start, and run this again."; exit 1; }
+ANSWER=$(telegram getMe) || { echo "Could not reach Telegram. Check your internet connection."; exit 1; }
+[[ $ANSWER == *'"ok":true'* ]] || { echo "Telegram refused this token. If you used /revoke, paste the newest one from @BotFather."; exit 1; }
+BOT=$(grep -oE '"username":"[^"]+' <<<"$ANSWER" | cut -d'"' -f4)
+
+echo "The token works. Now open https://t.me/$BOT and send it any message. Waiting up to 2 minutes..."
+CHAT=
+for _ in {1..40}; do
+  ANSWER=$(telegram getUpdates || true)
+  CHAT=$(grep -oE '"chat": *\{"id": *-?[0-9]+' <<<"$ANSWER" | tail -1 | grep -oE '[-]?[0-9]+$' || true)
+  [[ $CHAT ]] && break
+  sleep 3
+done
+if [[ -z $CHAT ]]; then
+  echo "No message arrived at @$BOT."
+  # Telegram's own explanation, if it gave one. It never contains the token.
+  grep -oE '"description":"[^"]*' <<<"$ANSWER" | cut -d'"' -f4 || true
+  exit 1
+fi
 
 on_server sudo k3s kubectl apply --server-side -f - <<YAML
 apiVersion: v1
