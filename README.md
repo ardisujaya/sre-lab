@@ -35,7 +35,7 @@ flowchart LR
 |---|---|
 | [`checker/`](checker) | The website, its API and the monitor, in Python |
 | [`k8s/`](k8s) | Everything that runs in the cluster, and how to set it up |
-| [`server/`](server) | Setup of the public server, not in use yet |
+| [`server/`](server) | Setup of the public server |
 | [`docs/runbooks/`](docs/runbooks) | What to do for each alert |
 | [`docs/postmortems/`](docs/postmortems) | What broke, why, and what changed |
 | [`docs/go-live.md`](docs/go-live.md) | What is left before it goes on the internet |

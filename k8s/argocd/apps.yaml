@@ -8,7 +8,7 @@ metadata:
 spec:
   description: This repository only, and only into its own two namespaces
   sourceRepos:
-    - git@github.com:ardisujaya/sre-lab.git
+    - https://github.com/ardisujaya/sre-lab.git
   destinations:
     - {server: https://kubernetes.default.svc, namespace: checker}
     - {server: https://kubernetes.default.svc, namespace: monitoring}
@@ -23,7 +23,7 @@ metadata:
 spec:
   project: sre-lab
   source:
-    repoURL: git@github.com:ardisujaya/sre-lab.git
+    repoURL: https://github.com/ardisujaya/sre-lab.git
     targetRevision: main
     path: k8s/checker
   destination:
@@ -42,7 +42,7 @@ metadata:
 spec:
   project: sre-lab
   source:
-    repoURL: git@github.com:ardisujaya/sre-lab.git
+    repoURL: https://github.com/ardisujaya/sre-lab.git
     targetRevision: main
     path: k8s/monitoring
   destination:
