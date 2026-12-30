@@ -1,5 +1,7 @@
 """Tests for the single tools. Network answers are faked."""
 
+import dns.flags
+import dns.resolver
 import httpx
 import pytest
 from fastapi.testclient import TestClient
@@ -7,6 +9,7 @@ from fastapi.testclient import TestClient
 from app import checks, icmp, main, tools
 
 DOMAIN = "www.example.co.uk"
+BAD_SIGNATURE = "Signed, but the signature is wrong. Many visitors can't open this domain."
 
 
 @pytest.fixture
@@ -139,6 +142,11 @@ def registry(monkeypatch):
     asked = []
     real = httpx.AsyncClient
 
+    async def not_signed(domain, record_type):
+        raise dns.resolver.NoAnswer
+
+    monkeypatch.setattr(checks, "resolve", not_signed)
+
     def use(status=200):
         def handler(request):
             asked.append(str(request.url))
@@ -195,7 +203,36 @@ async def test_whois_without_rdap(registry, monkeypatch):
         "registered": "2020-01-01 10:00:00",
         "expires": "2030-01-01 23:59:59",
         "name_servers": ["ns1.example.id"],
+        "dnssec": "Not signed",
     }
+
+
+@pytest.mark.parametrize(
+    "ds, normal, unchecked, says",
+    [
+        (dns.resolver.NoAnswer, 0, 0, "Not signed"),
+        (dns.resolver.LifetimeTimeout, 0, 0, None),
+        (None, dns.flags.AD, 0, "Signed and valid"),
+        (None, 0, 0, "Signed"),  # our resolver doesn't check signatures
+        (None, dns.resolver.NoNameservers, 0, BAD_SIGNATURE),
+        (None, dns.resolver.NoNameservers, dns.resolver.NoNameservers, "Signed"),  # just broken
+    ],
+)
+async def test_dnssec(monkeypatch, ds, normal, unchecked, says):
+    def answer(value):
+        if isinstance(value, type):
+            raise value
+        return value
+
+    async def resolve(domain, record_type):
+        return answer(ds)
+
+    async def ask_signed(domain, extra_flag=0):
+        return answer(unchecked if extra_flag else normal)
+
+    monkeypatch.setattr(checks, "resolve", resolve)
+    monkeypatch.setattr(tools, "ask_signed", ask_signed)
+    assert await tools.dnssec("example.id") == says
 
 
 async def test_any_single_port(public_ip, monkeypatch):

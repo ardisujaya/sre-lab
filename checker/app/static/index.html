@@ -87,7 +87,7 @@ const TOOLS = {
   traceroute: ["Traceroute", "Lists the routers between this server and the domain."],
   port: ["Port check", "Tries to connect to one port of a domain or IP address. Pick a common port, or enter your own."],
   headers: ["HTTP headers", "Shows what the web server sends before the page."],
-  whois: ["WHOIS", "Shows who the domain is registered with, and until when."],
+  whois: ["WHOIS", "Shows who the domain is registered with, until when, and whether its DNS is signed (DNSSEC)."],
 };
 let options = {};
 const OUTCOMES = { ok: "OK", problem: "Problem", error: "Couldn't check" };
@@ -95,7 +95,7 @@ const LABELS = { expires: "Expires", days_left: "Days left", issuer: "Issuer", s
   status: "Status", response_ms: "Response (ms)", redirects_to: "Redirects to", address: "Address",
   sent: "Sent", received: "Answered", fastest_ms: "Fastest (ms)", average_ms: "Average (ms)", slowest_ms: "Slowest (ms)",
   hops: "Route", headers: "Headers", domain: "Domain", registrar: "Registrar", registered: "Registered",
-  changed: "Last changed", name_servers: "Name servers" };
+  changed: "Last changed", dnssec: "DNSSEC", name_servers: "Name servers" };
 
 // Always textContent, never innerHTML: DNS records are text a stranger wrote.
 function el(tag, text, className = "") {

@@ -9,6 +9,10 @@ import ipaddress
 import re
 import time
 
+import dns.asyncresolver
+import dns.exception
+import dns.flags
+import dns.resolver
 import httpx
 from publicsuffixlist import PublicSuffixList
 
@@ -178,9 +182,45 @@ async def whois(domain: str, _option: str) -> CheckResult:
         return CheckResult("error", "The registry did not answer. Try again later.")
     if not details:
         return CheckResult("problem", f"{registered} is not registered.")
+    signed = without_empty({"dnssec": await dnssec(registered)})
     return CheckResult(
-        "ok", f"{registered} is registered.", details={"domain": registered} | details
+        "ok", f"{registered} is registered.", details={"domain": registered} | details | signed
     )
+
+
+async def dnssec(domain: str) -> str | None:
+    """Say whether the domain's DNS answers are signed. None if we can't tell.
+
+    The registry publishes a DS record for a signed domain. Our DNS resolver
+    checks the signatures and sets the AD flag ("authentic data") if they are good.
+    """
+    try:
+        await checks.resolve(domain, "DS")
+    except dns.resolver.NoAnswer:
+        return "Not signed"
+    except dns.exception.DNSException:
+        return None
+    try:
+        return "Signed and valid" if await ask_signed(domain) & dns.flags.AD else "Signed"
+    except dns.resolver.NoNameservers:
+        pass  # a resolver hides answers with a bad signature
+    except dns.exception.DNSException:
+        return "Signed"
+    try:  # does it work when we ask the resolver not to check?
+        await ask_signed(domain, dns.flags.CD)
+    except dns.exception.DNSException:
+        return "Signed"
+    return "Signed, but the signature is wrong. Many visitors can't open this domain."
+
+
+async def ask_signed(domain: str, extra_flag: int = 0) -> int:
+    """Look up the domain with DNSSEC turned on, and return the answer's flags."""
+    resolver = dns.asyncresolver.Resolver()
+    resolver.timeout = checks.DNS_RETRY_AFTER
+    resolver.flags = dns.flags.RD | dns.flags.AD | extra_flag
+    resolver.use_edns(0, dns.flags.DO, 1232)
+    answer = await resolver.resolve(domain + ".", "SOA", lifetime=checks.DNS_TIMEOUT)
+    return answer.response.flags
 
 
 async def ask_rdap(client: httpx.AsyncClient, server: str, domain: str) -> dict:

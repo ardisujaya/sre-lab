@@ -66,6 +66,7 @@ The monitor's `monitor_requests_total{result}` feeds the reliability target. `re
 - **Our own DNS failures are not blamed on the domain.** "Server failure" can come from either side, so we look up a domain that always works. If that fails too, the fault is ours.
 - **The port check takes one port at a time, never a list or a range.** Each visitor gets 20 requests a minute, so this is a poor tool for scanning other people's servers. It also takes an IP address. Private ones are refused, in every spelling we know.
 - **WHOIS leaves out the owner's details**, even where a registry shows them.
+- **DNSSEC is judged by our DNS resolver, not by our own code.** Checking signatures is easy to get wrong, so we ask a resolver that already does it and read its verdict.
 - **Ping and traceroute need the network's help.** Some networks drop their packets or hide the routers. Both networks we tried gave false traceroute results, so our cluster hides it with `DISABLED_TOOLS=traceroute`. The code stays, for networks where it works.
 - **The health check doesn't call other servers.** Otherwise someone else's outage would make Kubernetes restart our pods.
 
