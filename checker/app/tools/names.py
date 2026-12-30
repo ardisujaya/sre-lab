@@ -72,8 +72,15 @@ async def propagation(domain: str, record_type: str) -> CheckResult:
         return CheckResult("error", "No public resolver answered us.")
     # Without the domain's own answer, compare with what most resolvers say.
     expected = own if own is not None else max(known, key=known.count)
-    findings = [finding("The domain's own server", *describe_answer(own, expected))]
+    own_name = "The domain's own server"
+    findings = [
+        finding(own_name, *describe_answer(own, expected)) if own is not None
+        else finding(own_name, "info", "Not compared. It didn't answer, or this name is an alias of another domain.")
+    ]
     findings += [finding(name, *describe_answer(a, expected)) for name, a in answers.items()]
+    # Show a long answer once, not seven times.
+    for repeated in [f for f in findings if f["outcome"] == "ok"][1:]:
+        repeated["text"] = "The same answer."
 
     same = known.count(expected)
     if same == len(known):
@@ -154,10 +161,12 @@ def explain_caa(name: str, records: list[str]) -> CheckResult:
         message = "Nobody may issue certificates for this domain."
     else:
         message = "The CAA records don't limit who may issue ordinary certificates."
+    # Without a rule of their own, wildcards such as *.example.com follow the ordinary rule.
+    wildcards = sorted({i for i in allowed["issuewild"] if i}) or ["Nobody"] if allowed["issuewild"] else issuers
     details = {
         "set_on": name,
         "may_issue": issuers,
-        "may_issue_wildcards": sorted({i for i in allowed["issuewild"] if i}) or issuers,
+        "may_issue_wildcards": wildcards,
         "report_to": allowed["iodef"],
     }
     return CheckResult("ok", message, details=without_empty(details))

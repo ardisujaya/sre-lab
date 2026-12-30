@@ -179,7 +179,7 @@ async def test_propagation_never_asks_a_private_server(records, monkeypatch):
     monkeypatch.setattr(names, "ask", ask)
     result = await names.propagation(DOMAIN, "A")
     assert sorted(asked) == sorted(names.PUBLIC_RESOLVERS.values())
-    assert outcomes(result)["The domain's own server"] == "error"
+    assert outcomes(result)["The domain's own server"] == "info"
 
 
 async def test_caa_climbs_to_the_parent(records):
@@ -193,6 +193,12 @@ async def test_caa_without_records_and_for_nobody(records):
     assert "any certificate authority" in (await names.caa(DOMAIN, "")).message
     records[DOMAIN, "CAA"] = ['0 issue ";"']
     assert (await names.caa(DOMAIN, "")).message.startswith("Nobody")
+
+
+@pytest.mark.parametrize("wild, allowed", [(None, "a.com"), ('0 issuewild ";"', "Nobody"), ('0 issuewild "b.com"', "b.com")])
+def test_caa_wildcards(wild, allowed):
+    result = names.explain_caa(DOMAIN, ['0 issue "a.com"'] + ([wild] if wild else []))
+    assert result.details["may_issue_wildcards"] == [allowed]
 
 
 # --- email ---

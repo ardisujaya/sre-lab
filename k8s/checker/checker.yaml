@@ -68,6 +68,13 @@ apiVersion: v1
 kind: Service
 metadata:
   name: checker
+  annotations:
+    # Keep a visitor on the pod that sent the page. During a deploy, old and new
+    # pods run side by side, and an old pod doesn't have the files of the new page.
+    traefik.ingress.kubernetes.io/service.sticky.cookie: "true"
+    traefik.ingress.kubernetes.io/service.sticky.cookie.name: pod
+    traefik.ingress.kubernetes.io/service.sticky.cookie.httponly: "true"
+    traefik.ingress.kubernetes.io/service.sticky.cookie.samesite: lax
 spec:
   selector:
     app: checker

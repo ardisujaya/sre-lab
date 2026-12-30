@@ -191,7 +191,7 @@ async def redirects(domain: str, _option: str) -> CheckResult:
     if response.status_code >= 500:
         return CheckResult("problem", f"The page answers with an error, status {response.status_code}.", details=details)
     if steps[-1]["url"].startswith("http://"):
-        return CheckResult("problem", "The site ends on http://, which is not encrypted.", details=details)
+        return CheckResult("problem", "The site answers on http://, which is not encrypted, and doesn't send visitors to https://.", details=details)
     hops = len(steps) - 1
     route = "No redirects" if not hops else "1 redirect" if hops == 1 else f"{hops} redirects"
     if response.status_code >= 400:  # some sites only refuse robots like us, so it's not surely a fault
