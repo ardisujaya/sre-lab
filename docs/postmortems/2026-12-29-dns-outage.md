@@ -2,7 +2,7 @@
 
 **Date:** 29 December 2026. **Duration:** 8 minutes. **Status:** fixed, and proven by repeating the outage twice, the last time on the public server.
 
-This was a planned failure. I turned off DNS inside the cluster to see whether the alerts would tell me. All of it ran on a laptop, before the site was public, so no visitors were affected. Times are UTC.
+This was a planned failure. I turned off DNS inside the cluster to see whether the alerts would tell me. The first two tests ran on a laptop, before the site was public, so no visitors were affected. Times are UTC.
 
 ## Summary
 
