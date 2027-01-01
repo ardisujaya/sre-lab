@@ -15,7 +15,7 @@ import httpx
 from app import checks
 from app.checks import CheckResult, TargetProblem
 from app.tools.addresses import network_of
-from app.tools.result import finding, plural
+from app.tools.result import finding
 
 SOURCE = "https://api.mnemonic.no/pdns/v3/"
 SOURCE_TIMEOUT = 10.0  # seconds. It searches years of data, so give it longer than a website.
@@ -23,12 +23,14 @@ MAX_RECORDS = 1000  # the most that the source gives without an account
 MAX_SHOWN = 25  # large sites have used hundreds of addresses
 KEEP = 86400  # seconds. The past hardly changes, and we may only ask 1000 times a day.
 KEEP_DOMAINS = 500
-FEW = 10  # sightings. Some networks give false DNS answers, and the sensors write those down too.
-NOTE = "The history comes from mnemonic's passive DNS, which sees only part of the internet, so some addresses and dates can be missing."
+NOTE = (
+    "The dates come from mnemonic's passive DNS, which misses some addresses. "
+    "An old address with a single date can be a false answer."
+)
 
 
-# When each address was last seen and first seen, in milliseconds, and how many times.
-Periods = dict[str, tuple[int, int, int]]
+# When each address was last seen and first seen, in milliseconds.
+Periods = dict[str, tuple[int, int]]
 
 
 class LimitReached(Exception):
@@ -83,7 +85,7 @@ async def ip_history(domain: str, _option: str) -> CheckResult:
         return CheckResult("error", "The history service did not answer. Try again later.")
 
     if not periods and not current:
-        return CheckResult("info", f"No addresses are known for this domain. {NOTE}")
+        return CheckResult("info", "No addresses are known for this domain. The history comes from mnemonic's passive DNS, which misses some domains.")
     # Addresses in use now come first, then the ones seen last.
     unseen = [ip for ip in current or [] if ip not in periods]
     order = unseen + sorted(periods, key=lambda ip: (ip in (current or []), periods[ip]), reverse=True)
@@ -94,7 +96,7 @@ async def ip_history(domain: str, _option: str) -> CheckResult:
     amount = "1 address" if len(order) == 1 else f"{len(order)} addresses"
     if not complete:
         amount = f"At least {amount}"
-    message = f"{amount} known for this domain. {NOTE}"
+    message = f"{amount} known for this domain. A green check means in use now. {NOTE}"
     if len(order) > MAX_SHOWN:
         message += f" This list shows {MAX_SHOWN}."
     if current is None:
@@ -120,29 +122,26 @@ def merge(records: list[dict]) -> Periods:
         ip = checks.parse_address(record["answer"])
         if not ip or not checks.is_public(ip):
             continue
-        last, first, times = record["lastSeenTimestamp"], record["firstSeenTimestamp"], record["times"]
+        last, first = record["lastSeenTimestamp"], record["firstSeenTimestamp"]
         if ip in periods:
-            known = periods[ip]
-            last, first, times = max(last, known[0]), min(first, known[1]), times + known[2]
-        periods[ip] = (last, first, times)
+            last, first = max(last, periods[ip][0]), min(first, periods[ip][1])
+        periods[ip] = (last, first)
     return periods
 
 
-def describe(ip: str, period: tuple[int, int, int] | None, in_use: bool, owner: str | None) -> dict:
-    if not period:
-        text = "In use now. Not in the history yet."
-    else:
-        last, first = day(period[0]), day(period[1])
-        seen = f"Seen on {last}" if first == last else f"Seen from {first} to {last}"
-        text = f"In use now. {seen}." if in_use else f"{seen}."
-        if not in_use and period[2] < FEW:
-            text += f" Only {plural(period[2], 'sighting')}, so it may be a false answer."
-    return finding(ip, "ok" if in_use else "info", f"{text}\n{owner}" if owner else text)
+def describe(ip: str, period: tuple[int, int] | None, in_use: bool, owner: str | None) -> dict:
+    """One line: the dates, then the address and its owner. Only an address in use now gets "ok"."""
+    now = time.time() * 1000
+    last, first = period or (now, now)
+    if in_use:
+        last = now  # we have just seen it ourselves
+    dates = day(last) if day(first) == day(last) else f"{day(first)} – {day(last)}"
+    return finding(dates, "ok" if in_use else "info", f"{ip}\n{owner}" if owner else ip)
 
 
-def day(milliseconds: int) -> str:
+def day(milliseconds: float) -> str:
     moment = datetime.fromtimestamp(milliseconds / 1000, timezone.utc)
-    return f"{moment.day} {moment:%B %Y}"
+    return f"{moment.day} {moment:%b %Y}"
 
 
 async def owner_of(ip: str) -> str | None:

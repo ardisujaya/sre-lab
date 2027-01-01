@@ -7,12 +7,12 @@ import pytest
 from app import checks
 from app.tools import history
 
-JAN_2020, MAR_2020, MAY_2021 = 1577836800000, 1583020800000, 1619827200000
+JAN_2020, MAR_2020, MAY_2021, JUN_2021 = 1577836800000, 1583020800000, 1619827200000, 1622505600000
 LIMIT = {"responseCode": 402, "data": None, "metaData": {"millisUntilResourcesAvailable": 60_000}}
 
 
-def seen(answer, first, last, times=500):
-    return {"rrtype": "a", "times": times, "answer": answer, "firstSeenTimestamp": first, "lastSeenTimestamp": last}
+def seen(answer, first, last):
+    return {"rrtype": "a", "answer": answer, "firstSeenTimestamp": first, "lastSeenTimestamp": last}
 
 
 @pytest.fixture
@@ -43,7 +43,8 @@ def source(monkeypatch, records):
     return fake
 
 
-async def test_shows_current_and_past_addresses(source, records):
+async def test_shows_current_and_past_addresses(source, records, monkeypatch):
+    monkeypatch.setattr(history.time, "time", lambda: JUN_2021 / 1000)
     records["example.com", "A"] = ["3.3.3.3", "4.4.4.4"]
     records["1.1.1.1.origin.asn.cymru.com", "TXT"] = ['"13335 | 1.1.1.0/24 | AU | apnic | 2011-08-11"']
     records["AS13335.asn.cymru.com", "TXT"] = ['"13335 | US | arin | 2010-07-14 | CLOUDFLARENET, US"']
@@ -52,18 +53,18 @@ async def test_shows_current_and_past_addresses(source, records):
         seen("1.1.1.1", MAR_2020, MAR_2020),
         seen("1.1.1.1", JAN_2020, JAN_2020),  # the same address again: one period
         seen("3.3.3.3", JAN_2020, JAN_2020),
-        seen("5.5.5.5", JAN_2020, JAN_2020, times=1),
+        seen("5.5.5.5", JAN_2020, JAN_2020),
         seen("127.0.0.1", JAN_2020, MAY_2021),  # a false answer: nobody's public address
         seen("alias.example.net.", JAN_2020, JAN_2020),  # not an address
     )
     result = await history.ip_history("example.com", "")
     assert result.outcome == "ok" and result.message.startswith("5 addresses known")
     assert [(f["name"], f["outcome"], f["text"]) for f in result.details["findings"]] == [
-        ("4.4.4.4", "ok", "In use now. Not in the history yet."),
-        ("3.3.3.3", "ok", "In use now. Seen on 1 January 2020."),
-        ("2.2.2.2", "info", "Seen from 1 January 2020 to 1 May 2021."),
-        ("1.1.1.1", "info", "Seen from 1 January 2020 to 1 March 2020.\nCLOUDFLARENET"),
-        ("5.5.5.5", "info", "Seen on 1 January 2020. Only 1 sighting, so it may be a false answer."),
+        ("1 Jun 2021", "ok", "4.4.4.4"),
+        ("1 Jan 2020 – 1 Jun 2021", "ok", "3.3.3.3"),
+        ("1 Jan 2020 – 1 May 2021", "info", "2.2.2.2"),
+        ("1 Jan 2020 – 1 Mar 2020", "info", "1.1.1.1\nCLOUDFLARENET"),
+        ("1 Jan 2020", "info", "5.5.5.5"),
     ]
     assert source.asked[0].path == "/pdns/v3/example.com"
     assert source.asked[0].params.get_list("rrType") == ["a", "aaaa"]
@@ -122,5 +123,5 @@ async def test_long_histories_are_cut(source, monkeypatch):
     source.has(*(seen(f"8.8.8.{n}", JAN_2020, JAN_2020 + n) for n in range(30)))
     result = await history.ip_history("example.com", "")
     assert result.message.startswith("At least 30 addresses") and "This list shows 25." in result.message
-    assert [f["name"] for f in result.details["findings"]][:2] == ["8.8.8.29", "8.8.8.28"]
+    assert [f["text"] for f in result.details["findings"]][:2] == ["8.8.8.29", "8.8.8.28"]
     assert len(result.details["findings"]) == 25
