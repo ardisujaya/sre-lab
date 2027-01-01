@@ -251,7 +251,7 @@ def test_dmarc(record, outcome):
     [
         ([], ["127.0.0.2"], "ok"),
         (["127.0.0.2"], ["127.0.0.2"], "problem"),
-        (["127.0.0.10"], ["127.0.0.10"], "info"),
+        (["127.0.0.10"], ["127.0.0.2"], "problem"),  # the last number is only the reason
         ([], [], "error"),  # it doesn't know the address that is always listed
         (["127.255.255.254"], ["127.255.255.254"], "error"),  # it refuses to serve us
         (["93.184.216.34"], ["93.184.216.34"], "error"),  # a list that closed down
@@ -269,7 +269,7 @@ async def test_blocklists_check_the_main_mail_server(records):
     records["a.example.com", "A"] = ["1.2.3.4"]
     records["2.0.0.127.bl.spamcop.net", "A"] = ["127.0.0.2"]
     result = await mail.blocklists(DOMAIN, "")
-    assert result.message == "1.2.3.4 is not listed. 1 of 5 blocklists answered."
+    assert result.message == "1.2.3.4 is not listed. 1 of 4 blocklists answered."
 
 
 # --- addresses ---

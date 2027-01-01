@@ -20,7 +20,7 @@ export const TOOLS = {
   whois: ["WHOIS", "Shows who the domain is registered with, until when, and whether its DNS is signed (DNSSEC).", "registrar expiry nameserver"],
   caa: ["CAA records", "Shows which companies may issue certificates for the domain.", "ssl issuer"],
   email: ["Email health", "Checks the DNS records that deliver email and stop others from faking it.", "mx spf dkim dmarc spam"],
-  blocklist: ["Email blocklists", "Looks for a mail server in five lists of known spam senders. Enter a domain or its IP address.", "blacklist spam dnsbl reputation"],
+  blocklist: ["Email blocklists", "Looks for a mail server in four lists of known spam senders. Enter a domain or its IP address.", "blacklist spam dnsbl reputation"],
   ping: ["Ping", "Sends 4 small packets and times the answers.", "latency icmp alive"],
   traceroute: ["Traceroute", "Lists the routers between this server and the domain.", "route hops"],
   port: ["Port check", "Tries to connect to one port, such as 443 for HTTPS. Enter a number from 1 to 65535.", "open closed firewall ssh"],

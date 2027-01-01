@@ -18,8 +18,9 @@ SELECTORS = (
     "default", "dkim", "mail", "google", "selector1", "selector2", "k1", "k2", "k3",
     "s1", "s2", "fm1", "fm2", "protonmail", "zoho", "resend", "cf2024-1", "mandrill",
 )
+# Spamhaus is left out: it refuses public DNS services, which we use, and its
+# free service is for people who run a mail server, not for public lookup sites.
 BLOCKLISTS = {
-    "Spamhaus": "zen.spamhaus.org",
     "SpamCop": "bl.spamcop.net",
     "PSBL": "psbl.surriel.com",
     "DroneBL": "dnsbl.dronebl.org",
@@ -27,8 +28,6 @@ BLOCKLISTS = {
 }
 # Every list must include this address, so that people can test the list (RFC 5782).
 ALWAYS_LISTED = "127.0.0.2"
-# Spamhaus: addresses that shouldn't send email directly, such as home connections.
-POLICY_CODES = {"127.0.0.10", "127.0.0.11"}
 
 
 def plain(record: str) -> str:
@@ -156,8 +155,6 @@ async def ask_list(name: str, zone: str, ip: str) -> dict:
         return finding(name, "error", "This list doesn't answer our DNS server, so we can't tell.")
     if not codes:
         return finding(name, "ok", "Not listed.")
-    if set(codes) <= POLICY_CODES:
-        return finding(name, "info", "Listed as an address that shouldn't send email directly. Normal for home connections.")
     return finding(name, "problem", "Listed.")
 
 
