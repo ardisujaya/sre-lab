@@ -37,25 +37,27 @@ async def my_ip(visitor: str, _option: str) -> CheckResult:
 
 
 async def describe(ip: str) -> dict:
+    network, name = await asyncio.gather(network_of(ip), name_or_none(ip))
+    return without_empty({"address": ip, "name": name} | network)
+
+
+async def network_of(ip: str) -> dict:
     """Ask Team Cymru, who publish the internet's routing table through DNS."""
     question = dns.reversename.from_address(ip).to_text(omit_final_dot=True)
     question = question.replace("in-addr.arpa", "origin.asn.cymru.com").replace("ip6.arpa", "origin6.asn.cymru.com")
-    routes, name = await asyncio.gather(
-        checks.lookup(question, "TXT", must_exist=False), name_or_none(ip)
-    )
-    details = {"address": ip, "name": name}
-    if routes:
-        # Such as: 13335 | 1.1.1.0/24 | AU | apnic | 2011-08-11. The smallest network is the closest match.
-        fields = [[field.strip() for field in plain(route).split("|")] for route in routes]
-        number, network, country, registry, *_ = max(fields, key=lambda f: int(f[1].split("/")[1]))
-        number = number.split()[0]  # sometimes several networks announce the same addresses
-        details |= {
-            "owner": await owner_name(number),
-            "network": f"{network} (AS{number})",
-            "country": country,
-            "registry": REGISTRIES.get(registry, registry),
-        }
-    return without_empty(details)
+    routes = await checks.lookup(question, "TXT", must_exist=False)
+    if not routes:
+        return {}
+    # Such as: 13335 | 1.1.1.0/24 | AU | apnic | 2011-08-11. The smallest network is the closest match.
+    fields = [[field.strip() for field in plain(route).split("|")] for route in routes]
+    number, network, country, registry, *_ = max(fields, key=lambda f: int(f[1].split("/")[1]))
+    number = number.split()[0]  # sometimes several networks announce the same addresses
+    return {
+        "owner": await owner_name(number),
+        "network": f"{network} (AS{number})",
+        "country": country,
+        "registry": REGISTRIES.get(registry, registry),
+    }
 
 
 async def owner_name(number: str) -> str:

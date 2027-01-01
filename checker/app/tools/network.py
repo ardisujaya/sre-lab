@@ -7,7 +7,7 @@ import time
 from app import checks, icmp
 from app.checks import CheckResult, TargetProblem
 
-# The common ports, by name. A visitor may also type one other port.
+# The names of common ports, to explain the result. A visitor may type any port.
 PORTS = {
     "22": "SSH",
     "53": "DNS",

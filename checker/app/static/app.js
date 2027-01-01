@@ -5,7 +5,7 @@ import { el, showJourney, showResult } from "./results.js";
 import { watchStatus } from "./status.js";
 
 const $ = id => document.getElementById(id);
-const OTHER_PORT = "other";
+const MAX_FOUND = 6;  // as many as fit without moving the page
 let available = { check: { takes: "domain", options: [] } };
 let tool = "check";
 let request = new AbortController();
@@ -42,6 +42,36 @@ function drawPanel() {
   }));
 }
 
+// Every word must start a word in the tool's name, its description or its other words.
+// Tools with a match in their name come first.
+function findTools(text) {
+  const wanted = text.toLowerCase().split(/\s+/).filter(Boolean);
+  const matches = content => wanted.every(word => content.toLowerCase().split(/[^a-z0-9]+/).some(w => w.startsWith(word)));
+  const names = Object.values(GROUPS).flat().filter(name => name in available && matches(TOOLS[name].join(" ")));
+  return names.sort((a, b) => matches(TOOLS[b][0]) - matches(TOOLS[a][0]));
+}
+
+function showFound() {
+  const text = $("search").value.trim();
+  $("panel").classList.toggle("found", text !== "");
+  if (!text) drawPanel();
+  else {
+    const links = findTools(text).slice(0, MAX_FOUND).map(name => {
+      const link = el("a", "", el("b", "", TOOLS[name][0]), " ", el("span", "", TOOLS[name][1]));
+      link.dataset.tool = name;
+      return link;
+    });
+    $("panel").replaceChildren(...links.length ? links : [el("p", "", "No tool found. Try another word, such as DNS or email.")]);
+  }
+  updateLinks();
+}
+
+function endSearch() {
+  $("search").value = "";
+  $("menu").setAttribute("aria-expanded", "false");
+  showFound();
+}
+
 function updateLinks() {
   for (const link of $("panel").querySelectorAll("a")) {
     link.href = linkTo(link.dataset.tool);
@@ -52,30 +82,22 @@ function updateLinks() {
 
 function showOptions(chosen) {
   const { options } = available[tool];
-  const choices = options.map(option => new Option(option));
-  if (tool === "port") choices.push(new Option("Other…", OTHER_PORT));
-  $("option").replaceChildren(...choices);
+  $("option").replaceChildren(...options.map(option => new Option(option)));
   $("option").hidden = !options.length;
-  $("option").setAttribute("aria-label", tool === "port" ? "Port" : "Record type");
   if (options.includes(chosen)) $("option").value = chosen;
-  else if (tool === "port") {
-    $("option").value = chosen ? OTHER_PORT : "443";
-    $("port").value = chosen;
-  }
+  $("port").value = chosen;
 }
 
 function showInput() {
   const kind = tool === "dns" && $("option").value === "PTR" ? "host" : available[tool].takes;
-  const otherPort = $("option").value === OTHER_PORT;
   $("ask").hidden = kind === "nothing";
   $("target").placeholder = INPUTS[kind].example;
   $("target").setAttribute("aria-label", INPUTS[kind].label);
-  $("port").hidden = $("port").disabled = !otherPort;  // disabled, or the form would insist on it
+  $("port").hidden = $("port").disabled = tool !== "port";  // disabled, or the form would insist on it
 }
 
 function chosenOption() {
-  if ($("option").hidden) return "";
-  return $("option").value === OTHER_PORT ? $("port").value : $("option").value;
+  return tool === "port" ? $("port").value : $("option").value;
 }
 
 function open() {
@@ -85,20 +107,20 @@ function open() {
   $("title").textContent = $("current").textContent = title;
   $("about").textContent = about;
   $("target").value = target;
-  $("menu").setAttribute("aria-expanded", "false");
   document.title = target ? `${title}: ${target}` : title === "Full check" ? "Domain tools" : title;
   showOptions(option);
   showInput();
-  updateLinks();
-  if (target || available[tool].takes === "nothing") run();
+  endSearch();
+  const ready = target && (tool !== "port" || option);
+  if (ready || available[tool].takes === "nothing") run();
   else showExample();
 }
 
 function showExample() {
   request.abort();
-  const example = available[tool].takes === "subnet" ? "192.168.1.0/24" : "ardisujaya.id";
+  const example = available[tool].takes === "subnet" ? "192.168.1.0/24" : tool === "history" ? "chess.com" : "ardisujaya.id";
   const link = el("a", "", example);
-  link.href = addressOf(tool, example);
+  link.href = addressOf(tool, example, tool === "port" ? "443" : "");
   $("results").replaceChildren(el("p", "", "Not sure what to type? Try ", link, "."));
 }
 
@@ -134,11 +156,20 @@ $("form").addEventListener("submit", event => {
   if (address === location.hash) run();
   else location.hash = address;
 });
-$("option").addEventListener("change", () => {
-  showInput();
-  if (!$("port").hidden) $("port").focus();
-});
+$("option").addEventListener("change", showInput);
 $("target").addEventListener("input", updateLinks);
+$("search").addEventListener("input", showFound);
+$("search").addEventListener("keydown", event => {
+  const best = $("panel").querySelector("a");
+  if (event.key !== "Enter" || !$("search").value.trim() || !best) return;
+  event.preventDefault();  // or the same key press also submits the form, where the focus goes next
+  best.click();
+  $("target").focus();
+});
+// After the browser has followed the link. The tool may already be open, and then nothing else ends the search.
+$("panel").addEventListener("click", event => {
+  if (event.target.closest("a")) setTimeout(endSearch);
+});
 $("menu").addEventListener("click", () => {
   $("menu").setAttribute("aria-expanded", $("menu").getAttribute("aria-expanded") !== "true");
 });
@@ -146,7 +177,6 @@ $("menu").addEventListener("click", () => {
 try {
   Object.assign(available, await (await fetch("/api/options")).json());
 } catch { /* the full check still works */ }
-drawPanel();
 window.addEventListener("hashchange", open);
 open();
 watchStatus();

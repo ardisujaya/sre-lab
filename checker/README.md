@@ -1,6 +1,6 @@
 # Domain tools
 
-A full check of a domain (DNS, certificate, website), and 17 single tools for websites, DNS, email and IP addresses. This is the service that the rest of `sre-lab` runs and monitors.
+A full check of a domain (DNS, certificate, website), and 18 single tools for websites, DNS, email and IP addresses. This is the service that the rest of `sre-lab` runs and monitors.
 
 ## Run it
 
@@ -28,6 +28,7 @@ docker run --rm -p 8080:8080 checker
 | `app/tools/__init__.py` | The list of tools, and what each one needs: a domain, an address or a subnet |
 | `app/tools/website.py` | Redirects and timing, SSL, headers, HTTP versions |
 | `app/tools/names.py` | DNS lookup, propagation, CAA |
+| `app/tools/history.py` | IP history |
 | `app/tools/registry.py` | WHOIS and DNSSEC |
 | `app/tools/mail.py` | Email health and blocklists |
 | `app/tools/network.py` | Ping, traceroute, port check |
@@ -85,6 +86,8 @@ The monitor's `monitor_requests_total{result}` feeds the reliability target. `re
 - **Blocklists have to prove that they answer us.** Many refuse questions that come through a public DNS service, and a refusal can look like "not listed". Every list must contain the address 127.0.0.2 for testing, so we ask for that too. Without it we say "we can't tell".
 - **HTTP/3 is tested without an HTTP/3 library.** We send a hello in a version that doesn't exist. A server that speaks QUIC, which HTTP/3 runs on, answers with the versions it knows.
 - **DNS propagation compares with the domain's own server**, which always has the newest records. A different answer is not called a fault, because large sites give each region its own address.
+- **IP history comes from someone else's records.** DNS only knows the present. The past comes from passive DNS: sensors that write down the DNS answers they see. We ask [mnemonic's public API](https://docs.mnemonic.no/api/services/pdns/01-public_api.html), because it is free, needs no key, and publishes the records as "TLP white", which means they may be shared. The visitor's domain is sent to mnemonic.
+- **The history source has a limit, so we remember its answers.** It allows 10 questions a minute and 1000 a day. Each pod keeps an answer for a day, and after a refusal it waits as long as the source asks. A refusal counts as our error, not as "no history".
 - **"What is my IP?" trusts the `CF-Connecting-IP` header.** Only Cloudflare can reach the server, and it always sets that header itself.
 - **Static files have a fingerprint in their address.** Browsers and Cloudflare can keep them forever, and a deploy still shows the new page at once.
 - **The port check takes one port at a time, never a list or a range.** Each visitor gets 20 requests a minute, so this is a poor tool for scanning other people's servers. It also takes an IP address, like the PTR lookup. Private ones are refused, in every spelling we know.

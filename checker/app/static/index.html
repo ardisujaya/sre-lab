@@ -16,14 +16,17 @@
       <h1>Domain tools</h1>
       <a href="/grafana/d/checker?kiosk">Status dashboard</a>
     </div>
-    <button id="menu" type="button" aria-expanded="false" aria-controls="panel"><span id="current">Full check</span><span class="hint">Change tool</span></button>
-    <nav id="panel" aria-label="Tools"></nav>
+    <button id="menu" type="button" aria-expanded="false" aria-controls="picker"><span id="current">Full check</span><span class="hint">Change tool</span></button>
+    <div id="picker">
+      <input id="search" type="search" aria-label="Search tools" placeholder="Search tools, such as certificate or email" autocapitalize="none" autocomplete="off" spellcheck="false">
+      <nav id="panel" aria-label="Tools"></nav>
+    </div>
     <form id="form">
       <h2 id="title">Full check</h2>
       <p id="about"></p>
       <div id="ask">
         <input id="target" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false" required>
-        <select id="option" hidden></select>
+        <select id="option" aria-label="Record type" hidden></select>
         <input id="port" type="number" min="1" max="65535" step="1" inputmode="numeric" aria-label="Port number" placeholder="Port" required hidden disabled>
         <button>Check</button>
       </div>
